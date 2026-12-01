@@ -36,21 +36,13 @@ async function checkRequestedSyncs(boss: PgBoss) {
       .select("id, last_synced_at, sync_requested_at")
       .eq("active", true)
       .not("sync_requested_at", "is", null);
-
-    if (error || !companies) {
-      return;
-    }
-
+    if (error || !companies) return;
     for (const c of companies) {
       if (!c.sync_requested_at) continue;
-
       const isNewer =
         !c.last_synced_at ||
         new Date(c.sync_requested_at).getTime() > new Date(c.last_synced_at).getTime();
-
-      if (isNewer) {
-        await boss.send("sync-company", { companyId: c.id });
-      }
+      if (isNewer) await boss.send("sync-company", { companyId: c.id });
     }
   } catch (err) {
     console.error("Error checking requested syncs:", err);
@@ -263,8 +255,18 @@ async function main() {
         const { applicationId } = job.data;
         console.log(`Running apply job for application ${applicationId}...`);
         try {
-          await runApplyJob(job.data);
-          console.log(`Apply job completed for application ${applicationId}.`);
+          const res = await runApplyJob(job.data);
+          if (res.rateLimited) {
+            console.log(
+              `Apply job for ${applicationId} deferred due to company rate limit. Rescheduling with startAfter (5m).`
+            );
+            await boss.send("apply", job.data, {
+              startAfter: 300,
+              singletonKey: `apply-${applicationId}`,
+            });
+          } else {
+            console.log(`Apply job completed for application ${applicationId}.`);
+          }
         } catch (err) {
           console.error(`Error in apply job for application ${applicationId}:`, err);
           throw err;

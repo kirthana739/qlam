@@ -1,4 +1,34 @@
 import type { Page } from "playwright";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@qlam/core";
+import type { BankAnswer, CandidateProfileContext } from "../answerEngine.js";
+
+export interface BaseApplyHandlerOptions {
+  page: Page;
+  url: string;
+  profile: CandidateProfileContext;
+  answers: BankAnswer[];
+  job?: {
+    title: string;
+    companyName: string;
+    location?: string | null;
+    descriptionText?: string | null;
+  };
+  resumePdfPath: string;
+  captureScreenshot: (name: "filled" | "submitted") => Promise<string>;
+  embedFn?: (text: string) => Promise<number[]>;
+  aiGenerateFn?: (
+    prompt: string,
+    system?: string
+  ) => Promise<{ answer: string; confidence: number; usedFacts: string[] }>;
+  userId?: string;
+  runStartedAt?: string | Date;
+  reviewBeforeSubmit?: boolean;
+  reviewApproved?: boolean;
+  supabaseClient?: SupabaseClient<Database>;
+  otpPollIntervalMs?: number;
+  otpMaxWaitMs?: number;
+}
 
 /**
  * Returns true unless BOTH DRY_RUN is explicitly "false"

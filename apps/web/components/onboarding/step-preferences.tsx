@@ -125,6 +125,7 @@ export function StepPreferences({
       min_match_score: minMatchScore,
       tailoring_strength: initialPreferences.tailoring_strength ?? "medium",
       auto_approve_tailored: initialPreferences.auto_approve_tailored ?? false,
+      review_before_submit: initialPreferences.review_before_submit ?? false,
     };
 
     const validation = PreferencesSchema.safeParse(payload);

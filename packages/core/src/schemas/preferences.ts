@@ -22,6 +22,7 @@ export const PreferencesSchema = z.object({
   min_match_score: z.number().int().min(0).max(100).default(70),
   tailoring_strength: TailoringStrengthSchema.default("medium"),
   auto_approve_tailored: z.boolean().default(false),
+  review_before_submit: z.boolean().default(false),
 });
 
 export type Preferences = z.infer<typeof PreferencesSchema>;

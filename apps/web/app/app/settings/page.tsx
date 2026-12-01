@@ -27,6 +27,7 @@ export default function SettingsPage() {
   // tailoring settings (subset of preferences)
   const [strength, setStrength] = useState<TailoringStrength>("medium");
   const [autoApprove, setAutoApprove] = useState(false);
+  const [reviewBeforeSubmit, setReviewBeforeSubmit] = useState(false);
 
   // load existing preferences
   const load = useCallback(async () => {
@@ -49,6 +50,9 @@ export default function SettingsPage() {
         if (typeof prefs.auto_approve_tailored === "boolean") {
           setAutoApprove(prefs.auto_approve_tailored);
         }
+        if (typeof prefs.review_before_submit === "boolean") {
+          setReviewBeforeSubmit(prefs.review_before_submit);
+        }
       }
     } catch (err) {
       console.error("Failed to load settings:", err);
@@ -65,7 +69,7 @@ export default function SettingsPage() {
     if (!userId) return;
     setSaving(true);
     try {
-      // Fetch current full preferences so we only patch the two fields
+      // Fetch current full preferences so we only patch the selected fields
       const { data: profile } = await supabase
         .from("profiles")
         .select("preferences")
@@ -82,6 +86,7 @@ export default function SettingsPage() {
         ...existing,
         tailoring_strength: strength,
         auto_approve_tailored: autoApprove,
+        review_before_submit: reviewBeforeSubmit,
       });
 
       const { error } = await supabase
@@ -90,7 +95,7 @@ export default function SettingsPage() {
         .eq("user_id", userId);
 
       if (error) throw new Error(error.message);
-      toast.success("Tailoring settings saved.");
+      toast.success("Settings saved successfully.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save settings.");
     } finally {
@@ -184,6 +189,24 @@ export default function SettingsPage() {
               id="auto-approve"
               checked={autoApprove}
               onCheckedChange={setAutoApprove}
+              className="shrink-0 mt-0.5"
+            />
+          </div>
+
+          {/* Review before submit */}
+          <div className="flex items-start justify-between gap-4 rounded-xl border border-border p-4 bg-muted/20">
+            <div className="space-y-1">
+              <Label htmlFor="review-before-submit" className="text-xs font-semibold cursor-pointer">
+                Review before submit
+              </Label>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                When enabled, the apply agent pauses after filling each job application form. You can review the filled fields and screenshot proof before approving the final submission.
+              </p>
+            </div>
+            <Switch
+              id="review-before-submit"
+              checked={reviewBeforeSubmit}
+              onCheckedChange={setReviewBeforeSubmit}
               className="shrink-0 mt-0.5"
             />
           </div>

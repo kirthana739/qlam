@@ -10,6 +10,18 @@ export async function recordApplicationResult(
   jobId: string,
   result: ApplyResult
 ): Promise<ApplyResult> {
+  if (result.rateLimited) {
+    await supabase
+      .from("applications")
+      .update({
+        run_status: "queued",
+        error: null,
+      })
+      .eq("id", applicationId);
+
+    return result;
+  }
+
   if (result.needsUser) {
     await supabase
       .from("applications")

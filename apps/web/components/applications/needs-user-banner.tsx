@@ -15,14 +15,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { QuestionToAsk } from "@qlam/core";
+import { ReviewCard } from "./review-card";
+import { CaptchaCard } from "./captcha-card";
 
 export interface ApplicationNeedingUser {
   id: string;
   job_id: string;
   run_status: string;
   needs_user_reason: string | null;
+  filled_fields?: Record<string, string>;
+  screenshot_paths?: string[];
+  tailored_resume_id?: string | null;
   job?: {
     title: string;
+    apply_url?: string;
     company_name?: string;
     company?: {
       name: string;
@@ -37,9 +43,7 @@ interface NeedsUserBannerProps {
 
 export function parseQuestionsFromReason(reason?: string | null): QuestionToAsk[] {
   if (!reason) return [];
-
   const raw = reason.trim();
-  // Strip optional prefix e.g. "Missing required questions: "
   const prefix = "Missing required questions:";
   const clean = raw.startsWith(prefix) ? raw.slice(prefix.length).trim() : raw;
 
@@ -56,12 +60,9 @@ export function parseQuestionsFromReason(reason?: string | null): QuestionToAsk[
           selector: item.selector,
         }));
       }
-    } catch {
-      // Fallback to text parsing
-    }
+    } catch {}
   }
 
-  // Fallback: parse semicolon or comma separated questions
   return clean
     .split(/[;\n]/)
     .map((s) => s.trim())
@@ -147,10 +148,60 @@ export function NeedsUserBanner({
   return (
     <div className="space-y-4">
       {applications.map((app) => {
-        const questions = parseQuestionsFromReason(app.needs_user_reason);
         const companyName =
           app.job?.company?.name || app.job?.company_name || "Company";
         const jobTitle = app.job?.title || "Position";
+        const reason = app.needs_user_reason || "";
+
+        // 1. Review before submit card
+        if (reason === "review") {
+          return (
+            <ReviewCard
+              key={app.id}
+              app={app}
+              onApplicationUpdated={onApplicationUpdated}
+            />
+          );
+        }
+
+        // 2. CAPTCHA / bot check card
+        if (reason === "captcha" || reason.toLowerCase().includes("captcha")) {
+          return (
+            <CaptchaCard
+              key={app.id}
+              app={app}
+              onApplicationUpdated={onApplicationUpdated}
+            />
+          );
+        }
+
+        // 3. Missing inbox alias warning
+        if (reason.includes("Qlam inbox address is missing")) {
+          return (
+            <Card key={app.id} className="border-red-500/40 bg-red-500/5 dark:bg-red-950/20 shadow-sm p-4">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
+                <span className="text-xs font-semibold text-foreground">Action Needed: {jobTitle} at {companyName}</span>
+              </div>
+              <p className="text-xs text-foreground font-medium mt-1">Your Qlam inbox address is missing. We will fix this.</p>
+            </Card>
+          );
+        }
+
+        // 4. Verification code timeout warning
+        if (reason === "verification_code") {
+          return (
+            <Card key={app.id} className="border-amber-500/40 bg-amber-500/5 dark:bg-amber-950/20 shadow-sm p-4">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />
+                <span className="text-xs font-semibold text-foreground">Verification Timeout: {jobTitle} at {companyName}</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">A verification code was requested by the employer, but none was received in time.</p>
+            </Card>
+          );
+        }
+
+        const questions = parseQuestionsFromReason(app.needs_user_reason);
         const isSubmitting = submittingAppId === app.id;
 
         return (

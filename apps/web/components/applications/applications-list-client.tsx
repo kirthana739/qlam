@@ -33,6 +33,8 @@ interface ApplicationRecord {
   created_at: string;
   updated_at: string;
   screenshot_paths: string[];
+  filled_fields?: Record<string, string>;
+  tailored_resume_id?: string | null;
   job: {
     id: string;
     title: string;
@@ -74,6 +76,8 @@ export function ApplicationsListClient() {
           created_at,
           updated_at,
           screenshot_paths,
+          filled_fields,
+          tailored_resume_id,
           job:jobs(
             id,
             title,
@@ -123,9 +127,13 @@ export function ApplicationsListClient() {
       job_id: a.job_id,
       run_status: a.run_status,
       needs_user_reason: a.needs_user_reason,
+      filled_fields: (a.filled_fields as Record<string, string>) || {},
+      screenshot_paths: a.screenshot_paths || [],
+      tailored_resume_id: a.tailored_resume_id || null,
       job: a.job
         ? {
             title: a.job.title,
+            apply_url: a.job.apply_url,
             company: a.job.company ? { name: a.job.company.name } : undefined,
           }
         : null,

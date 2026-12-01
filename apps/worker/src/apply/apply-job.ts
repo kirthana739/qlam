@@ -11,6 +11,7 @@ import { logApplyEvent } from "./logger.js";
 import { downloadTailoredPdf } from "./pdf-helper.js";
 import { recordApplicationResult } from "./result-recorder.js";
 import { buildProfileContext } from "./profile-helper.js";
+import { checkCompanySubmissionLimit } from "./rate-limiter.js";
 import type { ApplyJobData, ApplyResult } from "./types.js";
 
 /**
@@ -56,20 +57,35 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     };
   }
 
-  // Update status to running and increment attempts
-  await supabase
-    .from("applications")
-    .update({
-      run_status: "running",
-      attempts: (application.attempts || 0) + 1,
-      error: null,
-    })
-    .eq("id", applicationId);
+  // 1c. Check company hourly submission limit (max 10 across all users)
+  if (job.company_id) {
+    const { allowed, currentCount } = await checkCompanySubmissionLimit(
+      supabase,
+      job.company_id
+    );
 
-  await logApplyEvent(userId, "apply_started", {
-    application_id: applicationId,
-    job_id: jobId,
-  });
+    if (!allowed) {
+      console.log(`[apply-job] Company ${job.company_id} reached limit (${currentCount}/10). Run will wait.`);
+      await logApplyEvent(userId, "apply_rate_limit_wait", {
+        application_id: applicationId,
+        job_id: jobId,
+        company_id: job.company_id,
+        current_count: currentCount,
+      });
+
+      return await recordApplicationResult(supabase, applicationId, userId, jobId, {
+        success: false,
+        dryRun: false,
+        rateLimited: true,
+        companyId: job.company_id,
+        filledFields: {},
+        screenshotPaths: [],
+      });
+    }
+  }
+
+  // Record run start time for OTP polling
+  const runStartedAt = new Date();
 
   // 2. Load user profile
   const { data: profile, error: profError } = await supabase
@@ -82,6 +98,26 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     throw new Error(`Profile for user ${userId} not found: ${profError?.message ?? "empty"}`);
   }
 
+  // If profile has no inbox_alias, end run as needs_user
+  if (!profile.inbox_alias || !profile.inbox_alias.trim()) {
+    return await recordApplicationResult(supabase, applicationId, userId, jobId, {
+      success: false,
+      dryRun: true,
+      filledFields: {},
+      screenshotPaths: [],
+      needsUser: true,
+      needsUserReason: "Your Qlam inbox address is missing. We will fix this.",
+    });
+  }
+
+  // Update status to running and increment attempts
+  await supabase
+    .from("applications")
+    .update({ run_status: "running", attempts: (application.attempts || 0) + 1, error: null })
+    .eq("id", applicationId);
+
+  await logApplyEvent(userId, "apply_started", { application_id: applicationId, job_id: jobId });
+
   // 3. Load user answers bank and parsed resume facts
   const { data: answersData } = await supabase
     .from("answers")
@@ -89,7 +125,6 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     .eq("user_id", userId);
 
   const answers = answersData || [];
-
   const { data: resumeData } = await supabase
     .from("resumes")
     .select("parsed")
@@ -98,14 +133,7 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     .maybeSingle();
 
   const parsedResume = (resumeData?.parsed || {}) as Record<string, unknown>;
-
-  // 4. Download tailored PDF to temp file
-  const tempPdfPath = await downloadTailoredPdf(
-    supabase,
-    userId,
-    jobId,
-    application.tailored_resume_id
-  );
+  const tempPdfPath = await downloadTailoredPdf(supabase, userId, jobId, application.tailored_resume_id);
 
   // Execute with retry: once, for timeouts only
   let attemptsRemaining = 2;
@@ -166,6 +194,12 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
       }
 
       const profileContext = buildProfileContext(profile, parsedResume);
+      const prefs = (profile.preferences && typeof profile.preferences === "object"
+        ? profile.preferences
+        : {}) as Record<string, unknown>;
+      const reviewBeforeSubmit = Boolean(prefs.review_before_submit);
+      const reviewApproved = Boolean(application.review_approved);
+
       const handlerOptions = {
         page,
         url: job.apply_url,
@@ -179,6 +213,11 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
         },
         resumePdfPath: tempPdfPath || "",
         captureScreenshot,
+        userId,
+        runStartedAt,
+        reviewBeforeSubmit,
+        reviewApproved,
+        supabaseClient: supabase,
       };
 
       let runPromise: Promise<ApplyResult>;

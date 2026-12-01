@@ -1,37 +1,35 @@
-import type { Page } from "playwright";
 import { readForm } from "../readForm.js";
 import { detectCaptcha } from "../captcha.js";
-import { fillIfPresent, isDryRun as checkIsDryRun } from "./common.js";
-import { processCustomFields, submitAndConfirm } from "./form-runner.js";
-import type { BankAnswer, CandidateProfileContext } from "../answerEngine.js";
+import { fillIfPresent, isDryRun as checkIsDryRun, type BaseApplyHandlerOptions } from "./common.js";
+import {
+  buildCopyableProfileFields,
+  runPostFillGates,
+  runPostSubmitChecks,
+} from "./gates.js";
+import { clickSubmitButton, processCustomFields } from "./form-runner.js";
+import type { BankAnswer } from "../answerEngine.js";
 import type { ApplyResult } from "../types.js";
 
 export type UserAnswerData = BankAnswer;
-
-export interface ApplyAshbyOptions {
-  page: Page;
-  url: string;
-  profile: CandidateProfileContext;
-  answers: UserAnswerData[];
-  job?: {
-    title: string;
-    companyName: string;
-    location?: string | null;
-    descriptionText?: string | null;
-  };
-  resumePdfPath: string;
-  captureScreenshot: (name: "filled" | "submitted") => Promise<string>;
-  embedFn?: (text: string) => Promise<number[]>;
-  aiGenerateFn?: (
-    prompt: string,
-    system?: string
-  ) => Promise<{ answer: string; confidence: number; usedFacts: string[] }>;
-}
+export type ApplyAshbyOptions = BaseApplyHandlerOptions;
 
 export async function applyAshby(options: ApplyAshbyOptions): Promise<ApplyResult> {
   const { page, url, profile, answers, resumePdfPath, captureScreenshot } = options;
 
   const isDryRun = checkIsDryRun();
+
+  // Guard: if profile has no inbox_alias, end run as needs_user
+  if (!profile.inbox_alias || !profile.inbox_alias.trim()) {
+    return {
+      success: false,
+      dryRun: isDryRun,
+      filledFields: {},
+      screenshotPaths: [],
+      needsUser: true,
+      needsUserReason: "Your Qlam inbox address is missing. We will fix this.",
+    };
+  }
+
   const inboxDomain = process.env.QLAM_INBOX_DOMAIN || "mail.qlam.app";
   const inboxEmail = `${profile.inbox_alias}@${inboxDomain}`;
 
@@ -43,10 +41,10 @@ export async function applyAshby(options: ApplyAshbyOptions): Promise<ApplyResul
     return {
       success: false,
       dryRun: isDryRun,
-      filledFields: {},
+      filledFields: buildCopyableProfileFields(profile, inboxEmail),
       screenshotPaths: [],
       needsUser: true,
-      needsUserReason: "Bot check or CAPTCHA detected on Ashby application page.",
+      needsUserReason: "captcha",
     };
   }
 
@@ -89,34 +87,9 @@ export async function applyAshby(options: ApplyAshbyOptions): Promise<ApplyResul
     );
   }
 
-  await fillIfPresent(
-    page,
-    [
-      'input[name="_systemfield_email"]',
-      'input[id="_systemfield_email"]',
-      'input[name="email"]',
-      'input[type="email"]',
-      '#email',
-    ],
-    inboxEmail,
-    "Email",
-    filledFields
-  );
-
+  await fillIfPresent(page, ['input[name="_systemfield_email"]', 'input[id="_systemfield_email"]', 'input[name="email"]', 'input[type="email"]', '#email'], inboxEmail, "Email", filledFields);
   if (profile.phone) {
-    await fillIfPresent(
-      page,
-      [
-        'input[name="_systemfield_phone"]',
-        'input[id="_systemfield_phone"]',
-        'input[name="phone"]',
-        'input[type="tel"]',
-        '#phone',
-      ],
-      profile.phone,
-      "Phone",
-      filledFields
-    );
+    await fillIfPresent(page, ['input[name="_systemfield_phone"]', 'input[id="_systemfield_phone"]', 'input[name="phone"]', 'input[type="tel"]', '#phone'], profile.phone, "Phone", filledFields);
   }
 
   const location = profile.city || "";
@@ -177,14 +150,8 @@ export async function applyAshby(options: ApplyAshbyOptions): Promise<ApplyResul
 
   // 5. Custom & Screening fields
   const skipPatterns = [
-    /first.*name/i,
-    /last.*name/i,
-    /full.*name/i,
-    /^name$/i,
-    /email/i,
-    /phone/i,
-    /location/i,
-    /linkedin|website|portfolio/i,
+    /first.*name|last.*name|full.*name|^name$/i,
+    /email|phone|location|linkedin|website|portfolio|code|otp/i,
   ];
 
   const { unansweredRequired, questionsNeedingUser } = await processCustomFields({
@@ -216,17 +183,21 @@ export async function applyAshby(options: ApplyAshbyOptions): Promise<ApplyResul
   const filledScreenshot = await captureScreenshot("filled");
   const screenshotPaths: string[] = [filledScreenshot];
 
-  // 8. CAPTCHA check after filling
-  if (await detectCaptcha(page)) {
-    return {
-      success: false,
-      dryRun: isDryRun,
-      filledFields,
-      screenshotPaths,
-      needsUser: true,
-      needsUserReason: "Bot check or CAPTCHA detected after filling Ashby form.",
-    };
-  }
+  // 8. Post-fill safety & approval gates (CAPTCHA, review-before-submit, pre-submit OTP)
+  const gateStop = await runPostFillGates({
+    page,
+    isDryRun,
+    filledFields,
+    screenshotPaths,
+    reviewBeforeSubmit: options.reviewBeforeSubmit,
+    reviewApproved: options.reviewApproved,
+    supabaseClient: options.supabaseClient,
+    userId: options.userId,
+    runStartedAt: options.runStartedAt,
+    otpPollIntervalMs: options.otpPollIntervalMs,
+    otpMaxWaitMs: options.otpMaxWaitMs,
+  });
+  if (gateStop) return gateStop;
 
   // 9. Dry Run Gate
   if (isDryRun) {
@@ -241,24 +212,24 @@ export async function applyAshby(options: ApplyAshbyOptions): Promise<ApplyResul
   }
 
   // 10. Live Submit
-  const confirmationText = await submitAndConfirm({
+  await clickSubmitButton(
     page,
-    submitSelector:
-      'button[type="submit"], button[data-qa="submit-button"], button:has-text("Submit Application"), button:has-text("Submit"), input[type="submit"]',
+    'button[type="submit"], button[data-qa="submit-button"], button:has-text("Submit Application"), button:has-text("Submit"), input[type="submit"]'
+  );
+
+  const { stopResult, confirmationText } = await runPostSubmitChecks({
+    page,
+    filledFields,
+    screenshotPaths,
     confirmationSelector:
       '[data-qa="success-message"], .ashby-application-success, #application_confirmation',
+    supabaseClient: options.supabaseClient,
+    userId: options.userId,
+    runStartedAt: options.runStartedAt,
+    otpPollIntervalMs: options.otpPollIntervalMs,
+    otpMaxWaitMs: options.otpMaxWaitMs,
   });
-
-  if (await detectCaptcha(page)) {
-    return {
-      success: false,
-      dryRun: false,
-      filledFields,
-      screenshotPaths,
-      needsUser: true,
-      needsUserReason: "Bot check or CAPTCHA triggered upon Ashby submission.",
-    };
-  }
+  if (stopResult) return stopResult;
 
   const submittedScreenshot = await captureScreenshot("submitted");
   screenshotPaths.push(submittedScreenshot);

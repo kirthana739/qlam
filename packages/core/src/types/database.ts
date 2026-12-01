@@ -41,6 +41,12 @@ export type Database = {
         };
         Returns: number;
       };
+      get_company_submission_count_last_hour: {
+        Args: {
+          p_company_id: string;
+        };
+        Returns: number;
+      };
       match_jobs: {
         Args: {
           p_user_id: string;

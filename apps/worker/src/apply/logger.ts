@@ -13,6 +13,10 @@ export function sanitizeEventData(data: Record<string, unknown>): Json {
       sanitized[key] = "[REDACTED_PHONE]";
     } else if (keyLower.includes("email") || keyLower.includes("mail")) {
       sanitized[key] = "[REDACTED_EMAIL]";
+    } else if (keyLower.includes("otp") || keyLower.includes("code")) {
+      sanitized[key] = "[REDACTED_CODE]";
+    } else if (keyLower.includes("body")) {
+      sanitized[key] = "[REDACTED_BODY]";
     } else if (typeof val === "string") {
       let str = val.replace(/[\w.-]+@[\w.-]+\.\w+/g, "[REDACTED_EMAIL]");
       str = str.replace(/(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/g, "[REDACTED_PHONE]");

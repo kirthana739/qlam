@@ -179,6 +179,25 @@ export async function processCustomFields(
 }
 
 /**
+ * Clicks the submit button without yet waiting for the confirmation banner,
+ * allowing post-submit CAPTCHA and OTP verification checks to run first.
+ */
+export async function clickSubmitButton(
+  page: Page,
+  submitSelector: string
+): Promise<void> {
+  const submitButton = await page.$(submitSelector);
+  if (!submitButton) {
+    throw new Error(`Could not find submit button matching "${submitSelector}".`);
+  }
+
+  await Promise.all([
+    page.waitForLoadState("networkidle").catch(() => {}),
+    submitButton.click(),
+  ]);
+}
+
+/**
  * Clicks submit and waits for confirmation message/screen.
  */
 export async function submitAndConfirm(options: {

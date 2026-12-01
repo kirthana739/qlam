@@ -1,58 +1,22 @@
-import type { Page } from "playwright";
 import type { QuestionToAsk } from "@qlam/core";
 import { readForm } from "../readForm.js";
 import { detectCaptcha } from "../captcha.js";
 import { fillIfPresent, selectIfPresent, isDryRun as checkIsDryRun } from "./common.js";
-import { resolveFieldAnswer, type BankAnswer } from "../answerEngine.js";
+import {
+  buildCopyableProfileFields,
+  runPostFillGates,
+  runPostSubmitChecks,
+} from "./gates.js";
+import { clickSubmitButton } from "./form-runner.js";
+import { resolveFieldAnswer } from "../answerEngine.js";
 import type { ApplyResult } from "../types.js";
+import {
+  type GreenhouseProfileData,
+  type UserAnswerData,
+  type ApplyGreenhouseOptions,
+} from "./greenhouse-fields.js";
 
-export interface GreenhouseProfileData {
-  name?: string | null;
-  phone?: string | null;
-  city?: string | null;
-  links?: Record<string, string> | null;
-  work_authorization?: string | null;
-  needs_sponsorship?: boolean;
-  notice_period_days?: number | null;
-  expected_salary?: string | null;
-  preferences?: Record<string, unknown> | null;
-  skills?: string[];
-  experience?: Array<{
-    position?: string;
-    company?: string;
-    startDate?: string;
-    endDate?: string;
-    description?: string;
-  }>;
-  education?: Array<{
-    institution?: string;
-    degree?: string;
-    fieldOfStudy?: string;
-    graduationDate?: string;
-  }>;
-  summary?: string;
-  inbox_alias: string;
-}
-
-export type UserAnswerData = BankAnswer;
-
-export interface ApplyGreenhouseOptions {
-  page: Page;
-  url: string;
-  profile: GreenhouseProfileData;
-  answers: UserAnswerData[];
-  job?: {
-    title: string;
-    companyName: string;
-    location?: string | null;
-    descriptionText?: string | null;
-  };
-  resumePdfPath: string;
-  captureScreenshot: (name: "filled" | "submitted") => Promise<string>;
-  embedFn?: (text: string) => Promise<number[]>;
-  aiGenerateFn?: (prompt: string, system?: string) => Promise<{ answer: string; confidence: number; usedFacts: string[] }>;
-}
-
+export type { GreenhouseProfileData, UserAnswerData, ApplyGreenhouseOptions };
 export { detectCaptcha };
 
 export async function applyGreenhouse(
@@ -61,6 +25,18 @@ export async function applyGreenhouse(
   const { page, url, profile, answers, resumePdfPath, captureScreenshot } = options;
 
   const isDryRun = checkIsDryRun();
+
+  // Guard: if profile has no inbox_alias, end run as needs_user
+  if (!profile.inbox_alias || !profile.inbox_alias.trim()) {
+    return {
+      success: false,
+      dryRun: isDryRun,
+      filledFields: {},
+      screenshotPaths: [],
+      needsUser: true,
+      needsUserReason: "Your Qlam inbox address is missing. We will fix this.",
+    };
+  }
 
   const inboxDomain = process.env.QLAM_INBOX_DOMAIN || "mail.qlam.app";
   const inboxEmail = `${profile.inbox_alias}@${inboxDomain}`;
@@ -71,10 +47,10 @@ export async function applyGreenhouse(
     return {
       success: false,
       dryRun: isDryRun,
-      filledFields: {},
+      filledFields: buildCopyableProfileFields(profile, inboxEmail),
       screenshotPaths: [],
       needsUser: true,
-      needsUserReason: "Bot check or CAPTCHA detected on application page.",
+      needsUserReason: "captcha",
     };
   }
 
@@ -91,7 +67,9 @@ export async function applyGreenhouse(
   // 4. Fill standard known Greenhouse fields
   await fillIfPresent(page, ['#first_name', 'input[name="job_application[first_name]"]', 'input[autocomplete="given-name"]'], firstName, "First Name", filledFields);
   await fillIfPresent(page, ['#last_name', 'input[name="job_application[last_name]"]', 'input[autocomplete="family-name"]'], lastName, "Last Name", filledFields);
-  await fillIfPresent(page, ['#email', 'input[name="job_application[email]"]', 'input[type="email"]'], inboxEmail, "Email", filledFields);
+  if (inboxEmail && inboxEmail !== `@${inboxDomain}`) {
+    await fillIfPresent(page, ['#email', 'input[name="job_application[email]"]', 'input[type="email"]'], inboxEmail, "Email", filledFields);
+  }
   if (profile.phone) {
     await fillIfPresent(page, ['#phone', 'input[name="job_application[phone]"]', 'input[type="tel"]'], profile.phone, "Phone", filledFields);
   }
@@ -128,6 +106,7 @@ export async function applyGreenhouse(
       /phone/i.test(field.label) ||
       /location/i.test(field.label) ||
       /linkedin/i.test(field.label) ||
+      /code|otp/i.test(field.label) ||
       field.type === "file"
     ) {
       continue;
@@ -190,17 +169,21 @@ export async function applyGreenhouse(
   const filledScreenshotPath = await captureScreenshot("filled");
   const screenshotPaths: string[] = [filledScreenshotPath];
 
-  // 7. Check for CAPTCHA after filling
-  if (await detectCaptcha(page)) {
-    return {
-      success: false,
-      dryRun: isDryRun,
-      filledFields,
-      screenshotPaths,
-      needsUser: true,
-      needsUserReason: "Bot check or CAPTCHA detected after filling form.",
-    };
-  }
+  // 7. Post-fill safety & approval gates (CAPTCHA, review-before-submit, pre-submit OTP)
+  const gateStop = await runPostFillGates({
+    page,
+    isDryRun,
+    filledFields,
+    screenshotPaths,
+    reviewBeforeSubmit: options.reviewBeforeSubmit,
+    reviewApproved: options.reviewApproved,
+    supabaseClient: options.supabaseClient,
+    userId: options.userId,
+    runStartedAt: options.runStartedAt,
+    otpPollIntervalMs: options.otpPollIntervalMs,
+    otpMaxWaitMs: options.otpMaxWaitMs,
+  });
+  if (gateStop) return gateStop;
 
   // 8. Dry Run Gate: Live submit requires BOTH DRY_RUN=false AND ALLOW_LIVE_SUBMIT=true
   if (isDryRun) {
@@ -214,51 +197,24 @@ export async function applyGreenhouse(
   }
 
   // 9. Live Submission
-  const submitButton = await page.$(
+  await clickSubmitButton(
+    page,
     'input[type="submit"]#submit_app, button[type="submit"], input[type="submit"], button#submit_app'
   );
 
-  if (!submitButton) {
-    throw new Error("Could not find submit button on Greenhouse form.");
-  }
-
-  await Promise.all([
-    page.waitForLoadState("networkidle").catch(() => {}),
-    submitButton.click(),
-  ]);
-
-  if (await detectCaptcha(page)) {
-    return {
-      success: false,
-      dryRun: false,
-      filledFields,
-      screenshotPaths,
-      needsUser: true,
-      needsUserReason: "Bot check or CAPTCHA triggered upon submission.",
-    };
-  }
-
-  const confirmationSelector =
-    '#application_confirmation, .application-confirmation, [data-qa="confirmation"]';
-
-  let confirmationText = "Application submitted successfully.";
-  try {
-    const confirmationEl = await page.waitForSelector(confirmationSelector, {
-      state: "visible",
-      timeout: 15_000,
-    });
-    if (confirmationEl) {
-      const text = await confirmationEl.textContent();
-      if (text) {
-        confirmationText = text.trim();
-      }
-    }
-  } catch {
-    const heading = await page.$eval("h1, h2", (h) => h.textContent).catch(() => null);
-    if (heading && /thank|received|submitted|success/i.test(heading)) {
-      confirmationText = heading.trim();
-    }
-  }
+  const { stopResult, confirmationText } = await runPostSubmitChecks({
+    page,
+    filledFields,
+    screenshotPaths,
+    confirmationSelector:
+      '#application_confirmation, .application-confirmation, [data-qa="confirmation"]',
+    supabaseClient: options.supabaseClient,
+    userId: options.userId,
+    runStartedAt: options.runStartedAt,
+    otpPollIntervalMs: options.otpPollIntervalMs,
+    otpMaxWaitMs: options.otpMaxWaitMs,
+  });
+  if (stopResult) return stopResult;
 
   const submittedScreenshotPath = await captureScreenshot("submitted");
   screenshotPaths.push(submittedScreenshotPath);

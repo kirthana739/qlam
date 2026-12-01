@@ -1,41 +1,35 @@
-import type { Page } from "playwright";
 import { readForm } from "../readForm.js";
 import { detectCaptcha } from "../captcha.js";
-import { fillIfPresent, isDryRun as checkIsDryRun } from "./common.js";
-import { processCustomFields, submitAndConfirm } from "./form-runner.js";
+import { fillIfPresent, isDryRun as checkIsDryRun, type BaseApplyHandlerOptions } from "./common.js";
 import {
-  resolveFieldAnswer,
-  type BankAnswer,
-  type CandidateProfileContext,
-} from "../answerEngine.js";
+  buildCopyableProfileFields,
+  runPostFillGates,
+  runPostSubmitChecks,
+} from "./gates.js";
+import { clickSubmitButton, processCustomFields } from "./form-runner.js";
+import { resolveFieldAnswer, type BankAnswer } from "../answerEngine.js";
 import type { ApplyResult } from "../types.js";
 
 export type UserAnswerData = BankAnswer;
-
-export interface ApplyLeverOptions {
-  page: Page;
-  url: string;
-  profile: CandidateProfileContext;
-  answers: UserAnswerData[];
-  job?: {
-    title: string;
-    companyName: string;
-    location?: string | null;
-    descriptionText?: string | null;
-  };
-  resumePdfPath: string;
-  captureScreenshot: (name: "filled" | "submitted") => Promise<string>;
-  embedFn?: (text: string) => Promise<number[]>;
-  aiGenerateFn?: (
-    prompt: string,
-    system?: string
-  ) => Promise<{ answer: string; confidence: number; usedFacts: string[] }>;
-}
+export type ApplyLeverOptions = BaseApplyHandlerOptions;
 
 export async function applyLever(options: ApplyLeverOptions): Promise<ApplyResult> {
   const { page, url, profile, answers, resumePdfPath, captureScreenshot } = options;
 
   const isDryRun = checkIsDryRun();
+
+  // Guard: if profile has no inbox_alias, end run as needs_user
+  if (!profile.inbox_alias || !profile.inbox_alias.trim()) {
+    return {
+      success: false,
+      dryRun: isDryRun,
+      filledFields: {},
+      screenshotPaths: [],
+      needsUser: true,
+      needsUserReason: "Your Qlam inbox address is missing. We will fix this.",
+    };
+  }
+
   const inboxDomain = process.env.QLAM_INBOX_DOMAIN || "mail.qlam.app";
   const inboxEmail = `${profile.inbox_alias}@${inboxDomain}`;
 
@@ -47,10 +41,10 @@ export async function applyLever(options: ApplyLeverOptions): Promise<ApplyResul
     return {
       success: false,
       dryRun: isDryRun,
-      filledFields: {},
+      filledFields: buildCopyableProfileFields(profile, inboxEmail),
       screenshotPaths: [],
       needsUser: true,
-      needsUserReason: "Bot check or CAPTCHA detected on Lever application page.",
+      needsUserReason: "captcha",
     };
   }
 
@@ -161,15 +155,9 @@ export async function applyLever(options: ApplyLeverOptions): Promise<ApplyResul
 
   // 6. Custom & Screening fields
   const skipPatterns = [
-    /first.*name/i,
-    /last.*name/i,
-    /full.*name/i,
-    /^name$/i,
-    /email/i,
-    /phone/i,
-    /current\s+company|organization/i,
-    /linkedin|github|portfolio/i,
-    /additional\s+info|comments/i,
+    /first.*name|last.*name|full.*name|^name$/i,
+    /email|phone|current\s+company|organization/i,
+    /linkedin|github|portfolio|additional\s+info|comments|code|otp/i,
   ];
 
   const { unansweredRequired, questionsNeedingUser } = await processCustomFields({
@@ -201,17 +189,21 @@ export async function applyLever(options: ApplyLeverOptions): Promise<ApplyResul
   const filledScreenshot = await captureScreenshot("filled");
   const screenshotPaths: string[] = [filledScreenshot];
 
-  // 9. CAPTCHA check after filling
-  if (await detectCaptcha(page)) {
-    return {
-      success: false,
-      dryRun: isDryRun,
-      filledFields,
-      screenshotPaths,
-      needsUser: true,
-      needsUserReason: "Bot check or CAPTCHA detected after filling Lever form.",
-    };
-  }
+  // 9. Post-fill safety & approval gates (CAPTCHA, review-before-submit, pre-submit OTP)
+  const gateStop = await runPostFillGates({
+    page,
+    isDryRun,
+    filledFields,
+    screenshotPaths,
+    reviewBeforeSubmit: options.reviewBeforeSubmit,
+    reviewApproved: options.reviewApproved,
+    supabaseClient: options.supabaseClient,
+    userId: options.userId,
+    runStartedAt: options.runStartedAt,
+    otpPollIntervalMs: options.otpPollIntervalMs,
+    otpMaxWaitMs: options.otpMaxWaitMs,
+  });
+  if (gateStop) return gateStop;
 
   // 10. Dry Run Gate
   if (isDryRun) {
@@ -226,24 +218,24 @@ export async function applyLever(options: ApplyLeverOptions): Promise<ApplyResul
   }
 
   // 11. Live Submit
-  const confirmationText = await submitAndConfirm({
+  await clickSubmitButton(
     page,
-    submitSelector:
-      '#btn-submit, button[data-qa="btn-submit"], button[type="submit"], .template-btn-submit, input[type="submit"]',
+    '#btn-submit, button[data-qa="btn-submit"], button[type="submit"], .template-btn-submit, input[type="submit"]'
+  );
+
+  const { stopResult, confirmationText } = await runPostSubmitChecks({
+    page,
+    filledFields,
+    screenshotPaths,
     confirmationSelector:
       '.application-confirmation, #application_confirmation, [data-qa="confirmation"]',
+    supabaseClient: options.supabaseClient,
+    userId: options.userId,
+    runStartedAt: options.runStartedAt,
+    otpPollIntervalMs: options.otpPollIntervalMs,
+    otpMaxWaitMs: options.otpMaxWaitMs,
   });
-
-  if (await detectCaptcha(page)) {
-    return {
-      success: false,
-      dryRun: false,
-      filledFields,
-      screenshotPaths,
-      needsUser: true,
-      needsUserReason: "Bot check or CAPTCHA triggered upon Lever submission.",
-    };
-  }
+  if (stopResult) return stopResult;
 
   const submittedScreenshot = await captureScreenshot("submitted");
   screenshotPaths.push(submittedScreenshot);

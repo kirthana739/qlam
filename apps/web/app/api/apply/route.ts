@@ -63,6 +63,8 @@ export async function POST(request: NextRequest) {
           error: null,
           needs_user_reason: null,
           dry_run: false,
+          review_approved: false,
+          completed_by_user: false,
         },
         { onConflict: "user_id,job_id" }
       )

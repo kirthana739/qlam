@@ -37,4 +37,6 @@ export interface ApplyResult {
   needsUser?: boolean;
   needsUserReason?: string;
   unansweredQuestions?: string[];
+  rateLimited?: boolean;
+  companyId?: string;
 }
