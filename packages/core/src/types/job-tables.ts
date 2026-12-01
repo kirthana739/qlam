@@ -254,6 +254,7 @@ export type JobTables = {
       id: string;
       user_id: string;
       application_id: string | null;
+      message_id: string | null;
       from_address: string;
       subject: string;
       text_body: string | null;
@@ -267,6 +268,7 @@ export type JobTables = {
       id?: string;
       user_id: string;
       application_id?: string | null;
+      message_id?: string | null;
       from_address: string;
       subject: string;
       text_body?: string | null;
@@ -280,6 +282,7 @@ export type JobTables = {
       id?: string;
       user_id?: string;
       application_id?: string | null;
+      message_id?: string | null;
       from_address?: string;
       subject?: string;
       text_body?: string | null;

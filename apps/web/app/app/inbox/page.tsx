@@ -1,12 +1,8 @@
-import { Inbox } from "lucide-react";
-import { EmptyState } from "@/components/app-shell/empty-state";
+import { InboxClient } from "@/components/inbox/inbox-client";
+
+export const dynamic = "force-dynamic";
 
 export default function InboxPage() {
-  return (
-    <EmptyState
-      icon={Inbox}
-      title="Inbox"
-      description="Recruiter responses and application updates will appear here."
-    />
-  );
+  const inboxDomain = process.env.QLAM_INBOX_DOMAIN || "mail.qlam.app";
+  return <InboxClient inboxDomain={inboxDomain} />;
 }

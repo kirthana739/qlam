@@ -20,7 +20,8 @@
     ],
     "paths": {
       "@/*": ["./*"],
-      "@qlam/core": ["../../packages/core/src/index.ts"]
+      "@qlam/core": ["../../packages/core/src/index.ts"],
+      "@qlam/inbox": ["../../apps/inbox/src/index.ts"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],

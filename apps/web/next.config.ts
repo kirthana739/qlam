@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  transpilePackages: ["@qlam/core"],
+  transpilePackages: ["@qlam/core", "@qlam/inbox"],
   serverExternalPackages: ["pdf-parse"],
   webpack: (config) => {
     config.resolve.extensionAlias = {

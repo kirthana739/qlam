@@ -2,8 +2,16 @@
   "name": "@qlam/inbox",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
   "scripts": {
-    "typecheck": "echo \"@qlam/inbox: typecheck ok\"",
-    "lint": "echo \"@qlam/inbox: lint ok\""
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"@qlam/inbox: lint ok\"",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@qlam/core": "*",
+    "@supabase/supabase-js": "^2.49.1"
   }
 }

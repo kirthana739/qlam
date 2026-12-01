@@ -24,4 +24,5 @@ export * from "./prompts/coverLetter.js";
 export * from "./prompts/answerQuestion.js";
 export * from "./truthCheck.js";
 export * from "./pdf.js";
+export * from "./sanitize.js";
 export { z } from "zod";
