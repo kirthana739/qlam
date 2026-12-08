@@ -54,7 +54,8 @@ export function SkipReasonDialog({
       parts.push(customReason.trim());
     }
 
-    const finalReason = parts.length > 0 ? parts.join(": ") : undefined;
+    const finalReason =
+      parts.length > 0 ? parts.join(": ").slice(0, 200) : undefined;
     await onConfirmSkip(finalReason);
 
     // Reset state after skip
@@ -111,6 +112,7 @@ export function SkipReasonDialog({
               placeholder="e.g. Prefer earlier-stage startup, requires 5 days on-site..."
               value={customReason}
               onChange={(e) => setCustomReason(e.target.value)}
+              maxLength={200}
               className="h-20 text-xs resize-none"
               disabled={isSubmitting}
             />

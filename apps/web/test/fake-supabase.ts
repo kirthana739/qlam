@@ -26,6 +26,40 @@ export interface FakeMatchRow {
   user_id: string;
   job_id: string;
   status: string;
+  score?: number;
+  reasons?: Record<string, unknown>;
+}
+
+export interface FakeProfileRow {
+  id: string;
+  user_id: string;
+  name: string | null;
+  phone: string | null;
+  city: string | null;
+  links: unknown;
+  work_authorization: string | null;
+  needs_sponsorship: boolean;
+  preferences: Record<string, unknown>;
+  embedding: string | null;
+}
+
+export interface FakeResumeRow {
+  id: string;
+  user_id: string;
+  file_path: string;
+  parsed: Record<string, unknown>;
+  is_default: boolean;
+}
+
+export interface FakeTailoredRow {
+  id: string;
+  user_id: string;
+  job_id?: string;
+  base_resume_id?: string;
+  content?: Record<string, unknown>;
+  pdf_path: string | null;
+  approved?: boolean;
+  truth_check_ok?: boolean;
 }
 
 export interface FakeAnswerRow {
@@ -49,11 +83,16 @@ export interface FakeDbState {
   matches: FakeMatchRow[];
   answers: FakeAnswerRow[];
   events: FakeEventRow[];
-  tailoredResumes: Array<{ id: string; user_id: string; pdf_path: string | null }>;
+  tailoredResumes: FakeTailoredRow[];
+  profiles?: FakeProfileRow[];
+  resumes?: FakeResumeRow[];
+  uploadedPaths?: string[];
+  matchedJobsRpcResult?: Array<Record<string, unknown>>;
   failApplicationUpdateWith?: string;
   failMatchUpdateWith?: string;
   failEventInsertWith?: string;
   simulateConcurrentStateChangeOnUpdate?: boolean;
+  simulateZeroRowUpdateTables?: string[];
 }
 
 type Filter =
@@ -83,6 +122,10 @@ export function createFakeAuthClient(userId: string | null, db: FakeDbState): Su
           data: { signedUrl: `https://signed.example/${bucket}/${path}` },
           error: null,
         }),
+        upload: async (path: string) => {
+          db.uploadedPaths?.push(path);
+          return { data: { path }, error: null };
+        },
       }),
     },
   };
@@ -95,42 +138,38 @@ export function createFakeServiceClient(
 ): SupabaseClient<Database> {
   let seq = 100;
 
+  function getTableRows(table: string): Array<Record<string, unknown>> {
+    if (table === "jobs") return db.jobs as unknown as Array<Record<string, unknown>>;
+    if (table === "applications") return db.applications as unknown as Array<Record<string, unknown>>;
+    if (table === "matches") return db.matches as unknown as Array<Record<string, unknown>>;
+    if (table === "answers") return db.answers as unknown as Array<Record<string, unknown>>;
+    if (table === "events") return db.events as unknown as Array<Record<string, unknown>>;
+    if (table === "tailored_resumes") return db.tailoredResumes as unknown as Array<Record<string, unknown>>;
+    if (table === "profiles") return (db.profiles ?? []) as unknown as Array<Record<string, unknown>>;
+    if (table === "resumes") return (db.resumes ?? []) as unknown as Array<Record<string, unknown>>;
+    return [];
+  }
+
   function makeQuery(table: string) {
     const filters: Filter[] = [];
     let mode: "select" | "insert" | "update" | "upsert" = "select";
     let payload: Record<string, unknown> | null = null;
     let shouldSelectAfterWrite = false;
 
-    const getRows = (): Array<Record<string, unknown>> => {
-      if (table === "jobs") return db.jobs as unknown as Array<Record<string, unknown>>;
-      if (table === "applications") {
-        return db.applications as unknown as Array<Record<string, unknown>>;
-      }
-      if (table === "matches") return db.matches as unknown as Array<Record<string, unknown>>;
-      if (table === "answers") return db.answers as unknown as Array<Record<string, unknown>>;
-      if (table === "events") return db.events as unknown as Array<Record<string, unknown>>;
-      if (table === "tailored_resumes") {
-        return db.tailoredResumes as unknown as Array<Record<string, unknown>>;
-      }
-      return [];
-    };
-
     const execute = async (): Promise<{
       data: Array<Record<string, unknown>> | null;
       error: { message: string; code?: string } | null;
     }> => {
-      if (enforceUserId !== undefined) {
-        if (!enforceUserId) {
-          return { data: null, error: { message: "RLS denied" } };
-        }
+      if (enforceUserId !== undefined && !enforceUserId) {
+        return { data: null, error: { message: "RLS denied" } };
       }
 
       if (mode === "select") {
-        const effectiveFilters =
+        const effective =
           enforceUserId && table !== "jobs"
             ? [...filters, { type: "eq" as const, col: "user_id", val: enforceUserId }]
             : filters;
-        const rows = getRows().filter((r) => matchesFilters(r, effectiveFilters));
+        const rows = getTableRows(table).filter((r) => matchesFilters(r, effective));
         return { data: rows.map((r) => ({ ...r })), error: null };
       }
 
@@ -148,15 +187,13 @@ export function createFakeServiceClient(
           ...payload,
         };
         if (table === "applications") {
-          const dup = db.applications.find(
-            (a) => a.user_id === row.user_id && a.job_id === row.job_id
-          );
-          if (dup) {
-            return { data: null, error: { message: "duplicate key", code: "23505" } };
-          }
+          const dup = db.applications.find((a) => a.user_id === row.user_id && a.job_id === row.job_id);
+          if (dup) return { data: null, error: { message: "duplicate key", code: "23505" } };
           db.applications.push(row as unknown as FakeApplicationRow);
         } else if (table === "events") {
           db.events.push(row as unknown as FakeEventRow);
+        } else if (table === "resumes") {
+          db.resumes?.push(row as unknown as FakeResumeRow);
         }
         return { data: shouldSelectAfterWrite ? [{ ...row }] : null, error: null };
       }
@@ -164,8 +201,7 @@ export function createFakeServiceClient(
       if (mode === "upsert" && payload) {
         if (table === "answers") {
           const existing = db.answers.find(
-            (a) =>
-              a.user_id === payload?.user_id && a.question_key === payload?.question_key
+            (a) => a.user_id === payload?.user_id && a.question_key === payload?.question_key
           );
           if (existing) {
             Object.assign(existing, payload);
@@ -173,6 +209,21 @@ export function createFakeServiceClient(
           }
           db.answers.push(payload as unknown as FakeAnswerRow);
           return { data: [{ ...payload }], error: null };
+        }
+        if (table === "matches") {
+          const existing = db.matches.find(
+            (m) => m.user_id === payload?.user_id && m.job_id === payload?.job_id
+          );
+          if (existing) {
+            Object.assign(existing, payload);
+            return { data: shouldSelectAfterWrite ? [{ ...existing }] : null, error: null };
+          }
+          const created = {
+            id: `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`,
+            ...payload,
+          } as unknown as FakeMatchRow;
+          db.matches.push(created);
+          return { data: shouldSelectAfterWrite ? [{ ...created }] : null, error: null };
         }
         return { data: null, error: null };
       }
@@ -184,17 +235,17 @@ export function createFakeServiceClient(
         if (table === "matches" && db.failMatchUpdateWith) {
           return { data: null, error: { message: db.failMatchUpdateWith } };
         }
-        if (table === "applications" && db.simulateConcurrentStateChangeOnUpdate) {
+        if (
+          (table === "applications" && db.simulateConcurrentStateChangeOnUpdate) ||
+          db.simulateZeroRowUpdateTables?.includes(table)
+        ) {
           return { data: [], error: null };
         }
-        const rows = getRows().filter((r) => matchesFilters(r, filters));
+        const rows = getTableRows(table).filter((r) => matchesFilters(r, filters));
         for (const r of rows) {
           Object.assign(r, payload);
         }
-        return {
-          data: shouldSelectAfterWrite ? rows.map((r) => ({ ...r })) : null,
-          error: null,
-        };
+        return { data: shouldSelectAfterWrite ? rows.map((r) => ({ ...r })) : null, error: null };
       }
 
       return { data: null, error: null };
@@ -202,9 +253,7 @@ export function createFakeServiceClient(
 
     const builder = {
       select: () => {
-        if (mode !== "select") {
-          shouldSelectAfterWrite = true;
-        }
+        if (mode !== "select") shouldSelectAfterWrite = true;
         return builder;
       },
       insert: (row: Record<string, unknown>) => {
@@ -230,6 +279,8 @@ export function createFakeServiceClient(
         filters.push({ type: "in", col, vals });
         return builder;
       },
+      order: () => builder,
+      limit: () => builder,
       maybeSingle: async () => {
         const res = await execute();
         return { data: res.data?.[0] ?? null, error: res.error };
@@ -237,10 +288,7 @@ export function createFakeServiceClient(
       single: async () => {
         const res = await execute();
         const first = res.data?.[0] ?? null;
-        return {
-          data: first,
-          error: res.error ?? (first ? null : { message: "No rows" }),
-        };
+        return { data: first, error: res.error ?? (first ? null : { message: "No rows" }) };
       },
       then: (
         onFulfilled?: (val: {
@@ -250,11 +298,16 @@ export function createFakeServiceClient(
         onRejected?: (err: unknown) => unknown
       ) => execute().then(onFulfilled, onRejected),
     };
-
     return builder;
   }
 
   return {
     from: (table: string) => makeQuery(table),
+    rpc: async (fn: string) => {
+      if (fn === "match_jobs") return { data: db.matchedJobsRpcResult ?? [], error: null };
+      if (fn === "get_daily_scoring_count") return { data: 0, error: null };
+      if (fn === "increment_daily_scoring") return { data: 1, error: null };
+      return { data: null, error: null };
+    },
   } as unknown as SupabaseClient<Database>;
 }

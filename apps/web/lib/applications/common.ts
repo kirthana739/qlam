@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@qlam/core";
 
@@ -44,6 +45,49 @@ export async function parseJsonBody(
       },
     };
   }
+}
+
+const EmptyObjectSchema = z.object({}).strict();
+
+/**
+ * Allows an empty request body or `{}` (rejecting malformed JSON or unexpected keys with 400).
+ */
+export async function parseOptionalEmptyBody(
+  request: Request
+): Promise<{ ok: true } | { ok: false; response: HandlerResponse }> {
+  let rawText = "";
+  try {
+    rawText = await request.text();
+  } catch {
+    return {
+      ok: false,
+      response: { status: 400, body: { error: "Invalid request body." } },
+    };
+  }
+
+  if (!rawText.trim()) {
+    return { ok: true };
+  }
+
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(rawText);
+  } catch {
+    return {
+      ok: false,
+      response: { status: 400, body: { error: "Invalid JSON payload." } },
+    };
+  }
+
+  const parsed = EmptyObjectSchema.safeParse(parsedJson);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      response: { status: 400, body: { error: "Invalid request payload." } },
+    };
+  }
+
+  return { ok: true };
 }
 
 export async function requireAuthenticatedUser(

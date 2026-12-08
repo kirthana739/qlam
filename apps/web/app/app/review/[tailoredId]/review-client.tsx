@@ -2,12 +2,12 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ResumeDiffCard } from "./resume-diff-card";
 import { EditResumeDialog } from "./edit-dialog";
-import { approveResume, restoreOriginalResume, updateTailoredResume } from "./actions";
 import { truthCheck, type ResumeData } from "@qlam/core";
 import {
   CheckCircle2,
@@ -46,48 +46,72 @@ export function ReviewClient({
   jobTitle,
   companyName,
 }: ReviewClientProps) {
+  const router = useRouter();
   const [tailored, setTailored] = useState<ResumeData>(initialTailored);
   const [approved, setApproved] = useState(initialApproved);
+  const [serverTruthCheckOk, setServerTruthCheckOk] = useState(initialTruthCheckOk);
   const [editOpen, setEditOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   // Run truthCheck dynamically
   const dynamicTruth = truthCheck(baseResume, tailored);
-  const truthOk = initialTruthCheckOk && dynamicTruth.ok;
+  const truthOk = serverTruthCheckOk && dynamicTruth.ok;
 
   const handleApprove = () => {
     startTransition(async () => {
-      const res = await approveResume(tailoredId);
-      if (res.error) {
-        toast.error(`Failed to approve: ${res.error}`);
+      const res = await fetch(`/api/tailored-resumes/${tailoredId}/approve`, {
+        method: "POST",
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast.error(`Failed to approve: ${data.error || "Request failed"}`);
       } else {
         setApproved(true);
         toast.success("Resume approved for submission!");
+        router.refresh();
       }
     });
   };
 
   const handleUseOriginal = () => {
     startTransition(async () => {
-      const res = await restoreOriginalResume(tailoredId);
-      if (res.error) {
-        toast.error(`Failed to restore base resume: ${res.error}`);
+      const res = await fetch(`/api/tailored-resumes/${tailoredId}/restore`, {
+        method: "POST",
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast.error(`Failed to restore base resume: ${data.error || "Request failed"}`);
       } else {
         setTailored(baseResume);
         setApproved(true);
+        setServerTruthCheckOk(true);
         toast.success("Original base resume restored and approved!");
+        router.refresh();
       }
     });
   };
 
   const handleSaveEdit = async (updated: ResumeData) => {
-    const res = await updateTailoredResume(tailoredId, updated);
-    if (res.error) {
-      toast.error(`Failed to update resume: ${res.error}`);
+    const res = await fetch(`/api/tailored-resumes/${tailoredId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: updated }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      truth_check_ok?: boolean;
+    };
+    if (!res.ok) {
+      toast.error(`Failed to update resume: ${data.error || "Request failed"}`);
     } else {
       setTailored(updated);
+      setApproved(false);
+      if (typeof data.truth_check_ok === "boolean") {
+        setServerTruthCheckOk(data.truth_check_ok);
+      }
       toast.success("Tailored resume updated successfully.");
+      router.refresh();
     }
   };
 

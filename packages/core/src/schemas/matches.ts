@@ -21,9 +21,13 @@ export const MatchReasonsSchema = z.object({
 
 export type MatchReasons = z.infer<typeof MatchReasonsSchema>;
 
-export const UpdateMatchSchema = z.object({
-  status: z.enum(["saved", "skipped"]),
-  skip_reason: z.string().optional(),
-});
+export const MAX_SKIP_REASON_LENGTH = 200;
+
+export const UpdateMatchSchema = z
+  .object({
+    status: z.enum(["saved", "skipped"]),
+    skip_reason: z.string().trim().max(MAX_SKIP_REASON_LENGTH).optional(),
+  })
+  .strict();
 
 export type UpdateMatchInput = z.infer<typeof UpdateMatchSchema>;
