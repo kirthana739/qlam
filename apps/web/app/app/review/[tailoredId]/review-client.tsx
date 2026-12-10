@@ -136,8 +136,8 @@ export function ReviewClient({
               <ArrowLeft className="h-3.5 w-3.5" /> Back to Jobs Feed
             </Link>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Briefcase className="h-6 w-6 text-primary" /> Review Tailored Application
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <Briefcase className="h-6 w-6 text-accent" /> Review Tailored Application
           </h1>
           <p className="text-xs text-muted-foreground">
             Target Role: <span className="font-semibold text-foreground">{jobTitle}</span> at{" "}
@@ -151,7 +151,7 @@ export function ReviewClient({
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           {approved && (
-            <Badge variant="default" className="bg-emerald-600 text-white text-xs py-1 px-2.5 flex items-center gap-1">
+            <Badge variant="success" className="text-xs py-1 px-2.5 flex items-center gap-1">
               <Check className="h-3.5 w-3.5" /> Approved
             </Badge>
           )}
@@ -190,29 +190,29 @@ export function ReviewClient({
 
       {/* Truth-Check Banner */}
       {truthOk ? (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-950 dark:text-emerald-200 flex items-start gap-3">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+        <div className="rounded-xl border border-success/30 bg-success/10 p-4 text-foreground flex items-start gap-3">
+          <CheckCircle2 className="h-5 w-5 text-success shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-success">
               Truth Check Passed (0 Violations)
             </h4>
-            <p className="text-xs leading-relaxed text-emerald-700 dark:text-emerald-300/90">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Strict fact-checking verified: all employers, job titles, employment dates, academic
               institutions, degrees, metrics, and skills match or are subsets of your verified base resume.
             </p>
           </div>
         </div>
       ) : (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-200 flex items-start gap-3">
-          <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+        <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-foreground flex items-start gap-3">
+          <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-warning">
               Truth Check Alert: Potential Discrepancies Flagged
             </h4>
-            <p className="text-xs text-amber-800/90 dark:text-amber-300/90">
+            <p className="text-xs text-muted-foreground">
               Automated checking identified modified items that did not match base resume facts:
             </p>
-            <ul className="list-disc list-inside text-xs space-y-0.5 text-amber-900 dark:text-amber-200">
+            <ul className="list-disc list-inside text-xs space-y-0.5 text-foreground">
               {dynamicTruth.violations.map((v, i) => (
                 <li key={i}>{v}</li>
               ))}
@@ -239,7 +239,7 @@ export function ReviewClient({
               onClick={handleCopyCoverLetter}
               className="h-7 text-xs"
             >
-              {copied ? <Check className="h-3 w-3 mr-1 text-emerald-600" /> : <Copy className="h-3 w-3 mr-1" />}
+              {copied ? <Check className="h-3 w-3 mr-1 text-success" /> : <Copy className="h-3 w-3 mr-1" />}
               {copied ? "Copied" : "Copy"}
             </Button>
           </CardHeader>

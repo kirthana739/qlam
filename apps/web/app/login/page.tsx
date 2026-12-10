@@ -12,11 +12,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 function GoogleIcon() {
   return (
-    <svg className="h-5 w-5" viewBox="0 0 24 24">
+    <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -80,29 +79,31 @@ function LoginForm() {
   }
 
   return (
-    <Card className="rounded-xl border border-border shadow-lg">
-      <CardHeader className="text-center space-y-2">
-        <div className="mx-auto h-12 w-12 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-bold text-2xl shadow-sm mb-1">
+    <Card>
+      <CardHeader className="text-center space-y-2 pb-4">
+        <div className="mx-auto h-12 w-12 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-semibold text-2xl mb-1">
           Q
         </div>
-        <CardTitle className="text-2xl font-bold tracking-tight">
+        <CardTitle className="text-2xl font-semibold tracking-tight">
           Welcome to Qlam
         </CardTitle>
-        <CardDescription className="text-sm">
+        <CardDescription className="text-sm text-muted-foreground">
           Sign in to let your AI agent manage and submit your applications.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {errorMessage && (
-          <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive">
+          <div
+            role="alert"
+            className="rounded-lg bg-destructive/15 border border-destructive/30 p-3 text-xs text-destructive"
+          >
             {errorMessage}
           </div>
         )}
 
         <Button
           type="button"
-          variant="outline"
-          className="w-full h-11 font-medium gap-3 rounded-lg border-input hover:bg-accent"
+          className="w-full h-11 font-medium gap-3"
           onClick={handleGoogleSignIn}
           disabled={loading}
         >
@@ -110,7 +111,7 @@ function LoginForm() {
           <span>{loading ? "Connecting..." : "Continue with Google"}</span>
         </Button>
 
-        <p className="text-center text-xs text-muted-foreground pt-2">
+        <p className="text-center text-xs text-muted-foreground pt-2 leading-relaxed">
           By signing in, you agree to allow Qlam to manage job discovery and
           applications on your behalf.
         </p>
@@ -121,22 +122,21 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-muted/20">
-      <header className="px-6 py-4 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2">
-          <div className="h-7 w-7 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
+    <div className="min-h-screen flex flex-col justify-between bg-background text-foreground">
+      <header className="px-6 py-4 flex items-center justify-between max-w-3xl w-full mx-auto">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="h-7 w-7 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-semibold text-sm">
             Q
           </div>
-          <span className="font-bold text-lg tracking-tight">Qlam</span>
+          <span className="font-light text-lg tracking-tight">Qlam</span>
         </Link>
-        <ThemeToggle />
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-[390px]">
           <React.Suspense
             fallback={
-              <Card className="rounded-xl p-8 text-center text-sm text-muted-foreground">
+              <Card className="p-8 text-center text-sm text-muted-foreground">
                 Loading sign in...
               </Card>
             }
@@ -146,8 +146,8 @@ export default function LoginPage() {
         </div>
       </main>
 
-      <footer className="py-4 text-center text-xs text-muted-foreground">
-        <Link href="/" className="hover:underline">
+      <footer className="py-5 text-center text-xs text-muted-foreground">
+        <Link href="/" className="text-accent hover:underline">
           &larr; Back to home
         </Link>
       </footer>

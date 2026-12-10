@@ -230,10 +230,10 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-border/60 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-border pb-5">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <User className="h-6 w-6 text-primary" /> Profile & Application Settings
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <User className="h-6 w-6 text-accent" /> Profile &amp; Application Settings
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             Signed in as {userEmail}. Review and edit your resume data, answers, and job preferences.

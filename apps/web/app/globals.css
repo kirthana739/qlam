@@ -4,56 +4,42 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 224 71.4% 4.1%;
-    --card: 0 0% 100%;
-    --card-foreground: 224 71.4% 4.1%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 224 71.4% 4.1%;
-    --primary: 243.4 75.4% 58.6%; /* indigo-600 */
-    --primary-foreground: 210 20% 98%;
-    --secondary: 220 14.3% 95.9%;
-    --secondary-foreground: 220.9 39.3% 11%;
-    --muted: 220 14.3% 95.9%;
-    --muted-foreground: 220 8.9% 46.1%;
-    --accent: 226 100% 97%;
-    --accent-foreground: 243.4 75.4% 58.6%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 243.4 75.4% 58.6%;
-    --radius: 0.75rem;
+    --background: 0 0% 4%; /* #0A0A0A near-black */
+    --foreground: 0 0% 98%; /* #FAFAFA crisp white */
+    --card: 240 10% 7%; /* #111113 elevated dark card */
+    --card-foreground: 0 0% 98%;
+    --popover: 240 10% 7%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%; /* White primary button fill */
+    --primary-foreground: 0 0% 4%; /* Near-black text on white buttons */
+    --secondary: 240 6% 12%; /* Dark surface / subtle hover */
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 6% 12%;
+    --muted-foreground: 240 5% 65%; /* #A1A1AA mid grey (>= 7:1 contrast on #111113) */
+    --accent: 38 92% 50%; /* #F59E0B amber/orange for links & running states */
+    --accent-foreground: 0 0% 4%;
+    --warning: 38 92% 50%; /* #F59E0B amber */
+    --warning-foreground: 0 0% 4%;
+    --success: 142 71% 45%; /* #22C55E green for match badges & success */
+    --success-foreground: 0 0% 4%;
+    --destructive: 0 84% 60%; /* #EF4444 red for errors & rejected */
+    --destructive-foreground: 0 0% 4%;
+    --neutral: 240 5% 65%; /* Neutral grey for Applied / informational badges */
+    --neutral-foreground: 0 0% 4%;
+    --border: 240 4% 18%; /* Solid thin outline colour supporting /opacity modifiers */
+    --input: 240 4% 18%;
+    --ring: 0 0% 85%; /* High-contrast focus ring */
+    --radius: 1rem; /* 16px card radius */
   }
 
-  .dark {
-    --background: 224 71.4% 4.1%;
-    --foreground: 210 20% 98%;
-    --card: 224 71.4% 6%;
-    --card-foreground: 210 20% 98%;
-    --popover: 224 71.4% 6%;
-    --popover-foreground: 210 20% 98%;
-    --primary: 243.4 75.4% 58.6%; /* indigo-600 */
-    --primary-foreground: 210 20% 98%;
-    --secondary: 215 27.9% 16.9%;
-    --secondary-foreground: 210 20% 98%;
-    --muted: 215 27.9% 16.9%;
-    --muted-foreground: 217.9 10.6% 64.9%;
-    --accent: 215 27.9% 16.9%;
-    --accent-foreground: 210 20% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 215 27.9% 16.9%;
-    --input: 215 27.9% 16.9%;
-    --ring: 243.4 75.4% 58.6%;
-    --radius: 0.75rem;
+  html {
+    color-scheme: dark;
   }
-}
 
-@layer base {
   * {
     @apply border-border;
   }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;

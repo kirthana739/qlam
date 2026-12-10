@@ -66,10 +66,10 @@ export function ReviewCard({ app, onApplicationUpdated }: ReviewCardProps) {
   };
 
   return (
-    <Card className="border-blue-500/40 bg-blue-500/5 dark:bg-blue-950/20 shadow-sm">
+    <Card className="border-warning/40 bg-warning/10">
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
-          <Eye className="h-5 w-5 text-blue-500 shrink-0" />
+          <Eye className="h-5 w-5 text-warning shrink-0" />
           <CardTitle className="text-base font-semibold text-foreground">
             Review Before Submit: {jobTitle} at {companyName}
           </CardTitle>
@@ -80,26 +80,29 @@ export function ReviewCard({ app, onApplicationUpdated }: ReviewCardProps) {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {/* Filled fields preview */}
         <div className="space-y-2">
           <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
             <FileText className="h-3.5 w-3.5 text-muted-foreground" />
             <span>Filled Form Fields ({Object.keys(filledFields).length})</span>
           </h4>
-          <div className="grid gap-2 sm:grid-cols-2 max-h-56 overflow-y-auto p-2 rounded-md bg-background/80 border border-border/60">
+          <div className="grid gap-2 sm:grid-cols-2 max-h-56 overflow-y-auto p-2 rounded-lg bg-card border border-border">
             {Object.entries(filledFields).map(([label, value]) => (
-              <div key={label} className="text-xs p-2 rounded bg-muted/30 border border-border/40">
+              <div
+                key={label}
+                className="text-xs p-2 rounded-md bg-secondary/60 border border-border"
+              >
                 <span className="font-medium text-foreground block truncate">{label}</span>
-                <span className="text-muted-foreground block truncate">{value || "(empty)"}</span>
+                <span className="text-muted-foreground block truncate">
+                  {value || "(empty)"}
+                </span>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Screenshot proof */}
         {loadingAssets ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
             <span>Loading form screenshot proof...</span>
           </div>
         ) : screenshotUrl ? (
@@ -108,7 +111,7 @@ export function ReviewCard({ app, onApplicationUpdated }: ReviewCardProps) {
               <ImageIcon className="h-3.5 w-3.5 text-muted-foreground" />
               <span>Form Screenshot Proof</span>
             </h4>
-            <div className="rounded-md border border-border/60 overflow-hidden max-h-64 overflow-y-auto bg-muted/20">
+            <div className="rounded-lg border border-border overflow-hidden max-h-64 overflow-y-auto bg-secondary/40">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={screenshotUrl}
@@ -119,13 +122,12 @@ export function ReviewCard({ app, onApplicationUpdated }: ReviewCardProps) {
           </div>
         ) : null}
 
-        {/* Action Button */}
         <div className="flex justify-end pt-1">
           <Button
             size="sm"
             onClick={handleApprove}
             disabled={approving}
-            className="gap-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white"
+            className="gap-1.5 text-xs font-medium"
           >
             {approving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

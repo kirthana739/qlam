@@ -111,13 +111,13 @@ export function CompanyListClient({ companies }: CompanyListClientProps) {
   const atsColor = (atsType: string) => {
     switch (atsType) {
       case "greenhouse":
-        return "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
+        return "bg-success/15 text-success border-success/30";
       case "lever":
-        return "bg-violet-500/10 text-violet-600 border-violet-500/20";
+        return "bg-warning/15 text-warning border-warning/30";
       case "ashby":
-        return "bg-sky-500/10 text-sky-600 border-sky-500/20";
+        return "bg-neutral/15 text-neutral border-border";
       default:
-        return "bg-muted text-muted-foreground";
+        return "bg-secondary text-muted-foreground border-border";
     }
   };
 
@@ -125,8 +125,8 @@ export function CompanyListClient({ companies }: CompanyListClientProps) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Building2 className="h-6 w-6 text-primary" /> Tracked Companies & Boards
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <Building2 className="h-6 w-6 text-accent" /> Tracked Companies &amp; Boards
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             Manage company job boards from Greenhouse, Lever, and Ashby.
@@ -271,7 +271,7 @@ export function CompanyListClient({ companies }: CompanyListClientProps) {
                         <TableCell className="text-xs text-muted-foreground">
                           {c.last_synced_at ? (
                             <span className="flex items-center gap-1">
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                              <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                               {new Date(c.last_synced_at).toLocaleString([], {
                                 dateStyle: "short",
                                 timeStyle: "short",
@@ -295,7 +295,7 @@ export function CompanyListClient({ companies }: CompanyListClientProps) {
                               </>
                             ) : isPending ? (
                               <>
-                                <Clock className="h-3 w-3 mr-1 text-amber-500" /> Pending...
+                                <Clock className="h-3 w-3 mr-1 text-warning" /> Pending...
                               </>
                             ) : (
                               <>

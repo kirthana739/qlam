@@ -113,9 +113,9 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div className="border-b border-border/60 pb-5">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-          <Settings className="h-6 w-6 text-primary" /> Settings
+      <div className="border-b border-border pb-5">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+          <Settings className="h-6 w-6 text-accent" /> Settings
         </h1>
         <p className="text-xs text-muted-foreground mt-0.5">
           Account-level preferences for resume tailoring and application automation.

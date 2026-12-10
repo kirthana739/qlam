@@ -1,8 +1,8 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Loader2, Clock, AlertTriangle, Send } from "lucide-react";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Loader2, Send } from "lucide-react";
 
 export interface ApplicationStatusInfo {
   id: string;
@@ -35,50 +35,26 @@ export function ApplyStatusBadge({
 
   if (status === "submitted" || matchStatus === "applied") {
     return (
-      <Badge
-        variant="outline"
-        className="h-8 px-2.5 text-xs font-medium gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-      >
-        <CheckCircle2 className="h-3.5 w-3.5" />
-        <span>{application?.dry_run ? "Proof Ready (Dry)" : "Applied"}</span>
-      </Badge>
+      <StatusPill
+        status={application?.dry_run ? "in_review" : "applied"}
+        label={application?.dry_run ? "Proof Ready (Practice)" : "Applied"}
+      />
     );
   }
 
   if (status === "running") {
-    return (
-      <Badge
-        variant="secondary"
-        className="h-8 px-2.5 text-xs font-medium gap-1.5 text-primary border-primary/20 animate-pulse"
-      >
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        <span>Applying...</span>
-      </Badge>
-    );
+    return <StatusPill status="running" label="Running..." />;
   }
 
   if (status === "queued") {
-    return (
-      <Badge
-        variant="secondary"
-        className="h-8 px-2.5 text-xs font-medium gap-1.5 text-muted-foreground border-border"
-      >
-        <Clock className="h-3.5 w-3.5" />
-        <span>Queued...</span>
-      </Badge>
-    );
+    return <StatusPill status="queued" label="Queued" />;
   }
 
   if (status === "needs_user") {
     return (
-      <Badge
-        variant="destructive"
-        className="h-8 px-2.5 text-xs font-medium gap-1.5"
-        title={application?.needs_user_reason || undefined}
-      >
-        <AlertTriangle className="h-3.5 w-3.5" />
-        <span>Action Needed</span>
-      </Badge>
+      <span title={application?.needs_user_reason || undefined}>
+        <StatusPill status="needs_user" />
+      </span>
     );
   }
 
@@ -88,7 +64,7 @@ export function ApplyStatusBadge({
       size="sm"
       onClick={onApply}
       disabled={isApplying}
-      className="h-8 text-xs gap-1.5 font-medium shadow-sm"
+      className="text-xs gap-1.5 font-medium"
     >
       {isApplying ? (
         <Loader2 className="h-3.5 w-3.5 animate-spin" />

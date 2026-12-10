@@ -97,7 +97,6 @@ export function NeedsUserBanner({
   const handleSubmit = async (app: ApplicationNeedingUser, questions: QuestionToAsk[]) => {
     const currentAnswers = answersByApp[app.id] || {};
 
-    // Validate that required questions have answers
     const payloadAnswers: Array<{ question_key: string; question_text: string; answer: string }> = [];
     for (const q of questions) {
       const ans = (currentAnswers[q.key] || "").trim();
@@ -153,7 +152,6 @@ export function NeedsUserBanner({
         const jobTitle = app.job?.title || "Position";
         const reason = app.needs_user_reason || "";
 
-        // 1. Review before submit card
         if (reason === "review") {
           return (
             <ReviewCard
@@ -164,7 +162,6 @@ export function NeedsUserBanner({
           );
         }
 
-        // 2. CAPTCHA / bot check card
         if (reason === "captcha" || reason.toLowerCase().includes("captcha")) {
           return (
             <CaptchaCard
@@ -175,28 +172,34 @@ export function NeedsUserBanner({
           );
         }
 
-        // 3. Missing inbox alias warning
         if (reason.includes("Qlam inbox address is missing")) {
           return (
-            <Card key={app.id} className="border-red-500/40 bg-red-500/5 dark:bg-red-950/20 shadow-sm p-4">
+            <Card key={app.id} className="border-destructive/40 bg-destructive/10 p-4">
               <div className="flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
-                <span className="text-xs font-semibold text-foreground">Action Needed: {jobTitle} at {companyName}</span>
+                <AlertCircle className="h-4 w-4 text-destructive shrink-0" />
+                <span className="text-xs font-semibold text-foreground">
+                  Action Needed: {jobTitle} at {companyName}
+                </span>
               </div>
-              <p className="text-xs text-foreground font-medium mt-1">Your Qlam inbox address is missing. We will fix this.</p>
+              <p className="text-xs text-foreground font-medium mt-1">
+                Your Qlam inbox address is missing. We will fix this.
+              </p>
             </Card>
           );
         }
 
-        // 4. Verification code timeout warning
         if (reason === "verification_code") {
           return (
-            <Card key={app.id} className="border-amber-500/40 bg-amber-500/5 dark:bg-amber-950/20 shadow-sm p-4">
+            <Card key={app.id} className="border-warning/40 bg-warning/10 p-4">
               <div className="flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />
-                <span className="text-xs font-semibold text-foreground">Verification Timeout: {jobTitle} at {companyName}</span>
+                <AlertCircle className="h-4 w-4 text-warning shrink-0" />
+                <span className="text-xs font-semibold text-foreground">
+                  Verification Timeout: {jobTitle} at {companyName}
+                </span>
               </div>
-              <p className="text-xs text-muted-foreground mt-1">A verification code was requested by the employer, but none was received in time.</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                A verification code was requested by the employer, but none was received in time.
+              </p>
             </Card>
           );
         }
@@ -205,13 +208,10 @@ export function NeedsUserBanner({
         const isSubmitting = submittingAppId === app.id;
 
         return (
-          <Card
-            key={app.id}
-            className="border-amber-500/40 bg-amber-500/5 dark:bg-amber-950/20 shadow-sm"
-          >
+          <Card key={app.id} className="border-warning/40 bg-warning/10">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
-                <AlertCircle className="h-5 w-5 text-amber-500 shrink-0" />
+                <AlertCircle className="h-5 w-5 text-warning shrink-0" />
                 <CardTitle className="text-base font-semibold text-foreground">
                   Action Needed: {jobTitle} at {companyName}
                 </CardTitle>
@@ -226,14 +226,15 @@ export function NeedsUserBanner({
               <div className="grid gap-3 sm:grid-cols-2">
                 {questions.map((q) => {
                   const currentValue = answersByApp[app.id]?.[q.key] || "";
+                  const inputId = `${app.id}-${q.key}`;
 
                   return (
                     <div
                       key={q.key}
-                      className="space-y-1.5 p-3 rounded-md bg-background/80 border border-border/60"
+                      className="space-y-1.5 p-3 rounded-lg bg-card border border-border"
                     >
-                      <Label className="text-xs font-medium flex items-center gap-1">
-                        <HelpCircle className="h-3 w-3 text-muted-foreground" />
+                      <Label htmlFor={inputId} className="text-xs font-medium flex items-center gap-1">
+                        <HelpCircle className="h-3 w-3 text-muted-foreground shrink-0" />
                         <span>{q.text}</span>
                         {q.required && <span className="text-destructive">*</span>}
                       </Label>
@@ -243,7 +244,7 @@ export function NeedsUserBanner({
                           value={currentValue}
                           onValueChange={(val) => handleInputChange(app.id, q.key, val)}
                         >
-                          <SelectTrigger className="h-9 text-xs">
+                          <SelectTrigger id={inputId} className="text-xs">
                             <SelectValue placeholder="Select an option..." />
                           </SelectTrigger>
                           <SelectContent>
@@ -256,12 +257,13 @@ export function NeedsUserBanner({
                         </Select>
                       ) : (
                         <Input
+                          id={inputId}
                           placeholder="Your answer..."
                           value={currentValue}
                           onChange={(e) =>
                             handleInputChange(app.id, q.key, e.target.value)
                           }
-                          className="h-9 text-xs"
+                          className="text-xs"
                         />
                       )}
                     </div>
@@ -274,14 +276,14 @@ export function NeedsUserBanner({
                   size="sm"
                   onClick={() => handleSubmit(app, questions)}
                   disabled={isSubmitting}
-                  className="gap-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white"
+                  className="gap-1.5 text-xs font-medium"
                 >
                   {isSubmitting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <ArrowRight className="h-3.5 w-3.5" />
                   )}
-                  <span>Save Answers & Re-queue</span>
+                  <span>Save Answers &amp; Re-queue</span>
                 </Button>
               </div>
             </CardContent>

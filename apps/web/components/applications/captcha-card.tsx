@@ -80,10 +80,10 @@ export function CaptchaCard({ app, onApplicationUpdated }: CaptchaCardProps) {
   };
 
   return (
-    <Card className="border-amber-500/40 bg-amber-500/5 dark:bg-amber-950/20 shadow-sm">
+    <Card className="border-warning/40 bg-warning/10">
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
-          <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
+          <AlertTriangle className="h-5 w-5 text-warning shrink-0" />
           <CardTitle className="text-base font-semibold text-foreground">
             Manual Action: {jobTitle} at {companyName}
           </CardTitle>
@@ -94,60 +94,51 @@ export function CaptchaCard({ app, onApplicationUpdated }: CaptchaCardProps) {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {/* Step 1 & 2 Actions: Link to form and Tailored PDF */}
         <div className="flex flex-wrap gap-2.5">
           {applyUrl && (
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 text-xs font-medium border-amber-500/30 hover:bg-amber-500/10"
-            >
+            <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs font-medium">
               <a href={applyUrl} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                <ExternalLink className="h-3.5 w-3.5 text-warning" />
                 <span>Open Application Page</span>
               </a>
             </Button>
           )}
 
           {resumePdfUrl && (
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 text-xs font-medium border-amber-500/30 hover:bg-amber-500/10"
-            >
+            <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs font-medium">
               <a href={resumePdfUrl} download={`${jobTitle.replace(/[^a-z0-9]/gi, "_")}_Resume.pdf`}>
-                <Download className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                <Download className="h-3.5 w-3.5 text-warning" />
                 <span>Download Tailored PDF</span>
               </a>
             </Button>
           )}
         </div>
 
-        {/* Answers to Copy */}
         {Object.keys(filledFields).length > 0 && (
           <div className="space-y-2">
             <h4 className="text-xs font-semibold text-foreground">Answers to Copy</h4>
-            <div className="grid gap-2 sm:grid-cols-2 max-h-52 overflow-y-auto p-2 rounded-md bg-background/80 border border-border/60">
+            <div className="grid gap-2 sm:grid-cols-2 max-h-52 overflow-y-auto p-2 rounded-lg bg-card border border-border">
               {Object.entries(filledFields).map(([label, value]) => (
                 <div
                   key={label}
-                  className="flex items-center justify-between p-2 rounded bg-muted/30 border border-border/40 text-xs gap-2"
+                  className="flex items-center justify-between p-2 rounded-md bg-secondary/60 border border-border text-xs gap-2"
                 >
                   <div className="min-w-0 flex-1">
                     <span className="font-medium text-foreground block truncate">{label}</span>
-                    <span className="text-muted-foreground block truncate">{value || "(empty)"}</span>
+                    <span className="text-muted-foreground block truncate">
+                      {value || "(empty)"}
+                    </span>
                   </div>
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
+                    className="shrink-0 text-muted-foreground hover:text-foreground"
                     onClick={() => handleCopy(label, value)}
+                    aria-label={`Copy ${label}`}
                     title={`Copy ${label}`}
                   >
                     {copiedKey === label ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                      <Check className="h-3.5 w-3.5 text-success" />
                     ) : (
                       <Copy className="h-3.5 w-3.5" />
                     )}
@@ -158,13 +149,12 @@ export function CaptchaCard({ app, onApplicationUpdated }: CaptchaCardProps) {
           </div>
         )}
 
-        {/* I applied myself button */}
         <div className="flex justify-end pt-1">
           <Button
             size="sm"
             onClick={handleManualComplete}
             disabled={completing}
-            className="gap-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white"
+            className="gap-1.5 text-xs font-medium"
           >
             {completing ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

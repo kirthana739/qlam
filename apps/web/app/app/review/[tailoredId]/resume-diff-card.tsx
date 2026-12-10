@@ -118,17 +118,17 @@ export function ResumeDiffCard({
                         key={bIdx}
                         className={`text-xs leading-relaxed rounded-md p-1.5 transition-colors ${
                           isHighlightAdapted
-                            ? "bg-emerald-500/10 border border-emerald-500/30 text-foreground font-medium"
+                            ? "bg-success/10 border border-success/30 text-foreground font-medium"
                             : "text-muted-foreground"
                         }`}
                       >
                         <div className="flex items-start gap-1.5">
-                          <span className="text-primary mt-1 text-[10px]">•</span>
+                          <span className="text-accent mt-1 text-[10px]">•</span>
                           <span className="flex-1">{bullet}</span>
                           {isHighlightAdapted && (
                             <Badge
-                              variant="outline"
-                              className="text-[9px] px-1 py-0 h-4 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 shrink-0"
+                              variant="success"
+                              className="text-[9px] px-1.5 py-0 h-4 shrink-0"
                             >
                               Adapted
                             </Badge>

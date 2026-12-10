@@ -243,10 +243,10 @@ export default function OnboardingPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-8 py-4 sm:py-8">
       <div className="text-center space-y-2">
-        <div className="inline-flex h-9 w-9 rounded-xl bg-primary items-center justify-center text-primary-foreground font-black text-lg shadow-sm">
+        <div className="inline-flex h-10 w-10 rounded-xl bg-primary items-center justify-center text-primary-foreground font-semibold text-lg">
           Q
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
           Welcome to Qlam
         </h1>
         <p className="text-sm text-muted-foreground max-w-md mx-auto">
