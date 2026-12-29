@@ -28,7 +28,7 @@ export default async function AppLayout({
       <DesktopSidebar userEmail={user.email} />
       <div className="flex-1 flex flex-col min-w-0">
         <MobileHeader userEmail={user.email} />
-        <main className="flex-1 px-4 py-5 sm:px-6 sm:py-6 pb-24 md:pb-10 max-w-3xl w-full mx-auto">
+        <main className="flex-1 px-4 py-5 sm:px-6 sm:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-10 max-w-3xl w-full mx-auto">
           {practiceMode && (
             <div className="mb-4 flex justify-start">
               <Badge
