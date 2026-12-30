@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { QuestionToAsk } from "@qlam/core";
+import { isManualActionReason } from "@/lib/applications/needs-user-reasons";
 import { ReviewCard } from "./review-card";
 import { CaptchaCard } from "./captcha-card";
 
@@ -162,7 +163,7 @@ export function NeedsUserBanner({
           );
         }
 
-        if (reason === "captcha" || reason.toLowerCase().includes("captcha")) {
+        if (isManualActionReason(reason)) {
           return (
             <CaptchaCard
               key={app.id}

@@ -16,6 +16,7 @@ import {
 import { type Preferences, PreferencesSchema, type TailoringStrength } from "@qlam/core";
 import { Loader2, Save, Settings, Wand2 } from "lucide-react";
 import { toast } from "sonner";
+import { InstallQlamCard } from "@/components/pwa/install-qlam-card";
 
 export default function SettingsPage() {
   const supabase = createClient();
@@ -121,6 +122,8 @@ export default function SettingsPage() {
           Account-level preferences for resume tailoring and application automation.
         </p>
       </div>
+
+      <InstallQlamCard />
 
       {/* Resume Tailoring */}
       <Card>

@@ -1,6 +1,89 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@qlam/core";
 import type { PgBoss } from "pg-boss";
 import { getServiceClient } from "../utils/supabase.js";
+import { logApplyEvent } from "./logger.js";
 import { checkCompanySubmissionLimit } from "./rate-limiter.js";
+
+export const STALE_RUNNING_THRESHOLD_MS = 15 * 60 * 1000;
+export const STALE_RUNNING_ERROR =
+  "Application run timed out or was interrupted before finishing.";
+
+export interface DispatcherDeps {
+  supabaseClient?: SupabaseClient<Database>;
+  staleThresholdMs?: number;
+  now?: Date;
+}
+
+/**
+ * Transitions applications stuck in run_status = 'running' past the stale threshold
+ * to 'failed' so interrupted or orphaned runs do not remain active indefinitely.
+ * Never auto-submits or re-queues automatically.
+ */
+export async function recoverStaleRunningApplications(
+  supabase: SupabaseClient<Database> = getServiceClient(),
+  options: { staleThresholdMs?: number; now?: Date } = {}
+): Promise<number> {
+  const staleThresholdMs = options.staleThresholdMs ?? STALE_RUNNING_THRESHOLD_MS;
+  const now = options.now ?? new Date();
+  const cutoffIso = new Date(now.getTime() - staleThresholdMs).toISOString();
+
+  const { data: staleApps, error: selectError } = await supabase
+    .from("applications")
+    .select("id, user_id, job_id, updated_at")
+    .eq("run_status", "running")
+    .lt("updated_at", cutoffIso)
+    .limit(50);
+
+  if (selectError || !staleApps || staleApps.length === 0) {
+    if (selectError) {
+      console.error(
+        "[dispatcher] Failed to query stale running applications:",
+        selectError.message
+      );
+    }
+    return 0;
+  }
+
+  let recoveredCount = 0;
+  for (const app of staleApps) {
+    const { data: updatedRows, error: updateError } = await supabase
+      .from("applications")
+      .update({
+        run_status: "failed",
+        error: STALE_RUNNING_ERROR,
+      })
+      .eq("id", app.id)
+      .eq("run_status", "running")
+      .lt("updated_at", cutoffIso)
+      .select("id");
+
+    if (updateError) {
+      console.error(
+        `[dispatcher] Failed to recover stale application ${app.id}:`,
+        updateError.message
+      );
+      continue;
+    }
+
+    if (updatedRows && updatedRows.length > 0) {
+      recoveredCount++;
+      await logApplyEvent(
+        app.user_id,
+        "apply_failed",
+        {
+          application_id: app.id,
+          job_id: app.job_id,
+          reason: "stale_running_recovered",
+          error: STALE_RUNNING_ERROR,
+        },
+        supabase
+      );
+    }
+  }
+
+  return recoveredCount;
+}
 
 /**
  * Polls for applications with run_status = 'queued' and enqueues
@@ -8,9 +91,22 @@ import { checkCompanySubmissionLimit } from "./rate-limiter.js";
  * 'tailor-job' first. Once tailored, enqueues 'apply'.
  * Respects per-company hourly limits (max 10 submissions/hr across all users).
  */
-export async function checkQueuedApplications(boss: PgBoss): Promise<void> {
+export async function checkQueuedApplications(
+  boss: PgBoss,
+  deps: DispatcherDeps = {}
+): Promise<void> {
   try {
-    const supabase = getServiceClient();
+    const supabase = deps.supabaseClient ?? getServiceClient();
+
+    const recovered = await recoverStaleRunningApplications(supabase, {
+      staleThresholdMs: deps.staleThresholdMs,
+      now: deps.now,
+    });
+    if (recovered > 0) {
+      console.warn(
+        `[dispatcher] Recovered ${recovered} stale running application(s) to failed.`
+      );
+    }
 
     // Fetch queued applications with associated job's company_id
     const { data: queuedApps, error } = await supabase

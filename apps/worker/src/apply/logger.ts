@@ -1,4 +1,5 @@
-import { sanitizeEventData } from "@qlam/core";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { sanitizeEventData, type Database } from "@qlam/core";
 import { getServiceClient } from "../utils/supabase.js";
 
 export { sanitizeEventData };
@@ -9,10 +10,11 @@ export { sanitizeEventData };
 export async function logApplyEvent(
   userId: string,
   type: string,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  supabaseClient?: SupabaseClient<Database>
 ): Promise<void> {
   try {
-    const supabase = getServiceClient();
+    const supabase = supabaseClient ?? getServiceClient();
     const cleanData = sanitizeEventData(data);
     await supabase.from("events").insert({
       user_id: userId,
