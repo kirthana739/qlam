@@ -5,7 +5,10 @@ import { syncCompany } from "./sync/sync-company.js";
 import { runMatchUser } from "./matching/match-user.js";
 import { runTailorJob, type TailorJobData } from "./tailoring/tailor-job.js";
 import { runApplyJob } from "./apply/apply-job.js";
-import { checkQueuedApplications } from "./apply/dispatcher.js";
+import {
+  checkQueuedApplications,
+  recoverStaleRunningApplications,
+} from "./apply/dispatcher.js";
 import type { ApplyJobData } from "./apply/types.js";
 
 // Attempt to load .env using Node 22 built-in if not already populated
@@ -94,6 +97,17 @@ async function main() {
 
   await boss.start();
   console.log("pg-boss started successfully.");
+
+  try {
+    const recoveredOnBoot = await recoverStaleRunningApplications();
+    if (recoveredOnBoot > 0) {
+      console.warn(
+        `[worker] Recovered ${recoveredOnBoot} stale running application(s) on startup.`
+      );
+    }
+  } catch (err) {
+    console.error("[worker] Failed to recover stale running applications on startup:", err);
+  }
 
   const queues = [
     "sync-jobs",

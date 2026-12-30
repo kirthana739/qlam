@@ -1,12 +1,12 @@
 import fs from "node:fs";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@qlam/core";
 import { chromium, type Browser } from "playwright";
 import { getServiceClient } from "../utils/supabase.js";
-import {
-  detectAtsSystem,
-  applyGreenhouse,
-  applyLever,
-  applyAshby,
-} from "./handlers/index.js";
+import { detectAtsSystem } from "./handlers/index.js";
+import { isDryRun as checkIsDryRun } from "./handlers/common.js";
+import { buildCopyableProfileFields } from "./handlers/gates.js";
+import { runAtsBrowserSession } from "./browser-runner.js";
 import { logApplyEvent } from "./logger.js";
 import { downloadTailoredPdf } from "./pdf-helper.js";
 import { recordApplicationResult } from "./result-recorder.js";
@@ -14,14 +14,62 @@ import { buildProfileContext } from "./profile-helper.js";
 import { checkCompanySubmissionLimit } from "./rate-limiter.js";
 import type { ApplyJobData, ApplyResult } from "./types.js";
 
+export interface ApplyJobDeps {
+  supabaseClient?: SupabaseClient<Database>;
+  launchBrowser?: () => Promise<Browser>;
+  downloadPdf?: typeof downloadTailoredPdf;
+}
+
+/**
+ * Marks an in-flight application as failed if any unexpected error prevents completion.
+ */
+async function markApplicationFailed(
+  supabase: SupabaseClient<Database>,
+  applicationId: string,
+  userId: string,
+  err: unknown
+): Promise<void> {
+  const errorMsg = err instanceof Error ? err.message : String(err);
+  const { error: updateError } = await supabase
+    .from("applications")
+    .update({
+      run_status: "failed",
+      error: errorMsg,
+    })
+    .eq("id", applicationId);
+
+  if (updateError) {
+    console.error(
+      `[apply-job] Failed to mark application ${applicationId} as failed:`,
+      updateError.message
+    );
+  }
+
+  await logApplyEvent(
+    userId,
+    "apply_failed",
+    {
+      application_id: applicationId,
+      error: errorMsg,
+    },
+    supabase
+  );
+}
+
 /**
  * Core runner for the "apply" pg-boss queue.
  */
-export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
+export async function runApplyJob(
+  jobData: ApplyJobData,
+  deps: ApplyJobDeps = {}
+): Promise<ApplyResult> {
   const { applicationId } = jobData;
-  const supabase = getServiceClient();
+  const supabase = deps.supabaseClient ?? getServiceClient();
+  const launchBrowser =
+    deps.launchBrowser ?? (() => chromium.launch({ headless: true }));
+  const downloadPdf = deps.downloadPdf ?? downloadTailoredPdf;
 
-  // 1. Load application record
+  // 1. Load application and job records
   const { data: application, error: appError } = await supabase
     .from("applications")
     .select("*")
@@ -29,12 +77,13 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     .single();
 
   if (appError || !application) {
-    throw new Error(`Application ${applicationId} not found: ${appError?.message ?? "empty"}`);
+    throw new Error(
+      `Application ${applicationId} not found: ${appError?.message ?? "empty"}`
+    );
   }
 
   const { user_id: userId, job_id: jobId } = application;
 
-  // 1b. Load job record
   const { data: job, error: jobError } = await supabase
     .from("jobs")
     .select("*")
@@ -42,22 +91,26 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     .single();
 
   if (jobError || !job) {
-    throw new Error(`Job ${jobId} not found for application ${applicationId}: ${jobError?.message ?? "empty"}`);
+    throw new Error(
+      `Job ${jobId} not found for application ${applicationId}: ${jobError?.message ?? "empty"}`
+    );
   }
 
-  // If already submitted, skip
   if (application.run_status === "submitted") {
-    console.log(`[apply-job] Application ${applicationId} is already submitted. Skipping.`);
+    console.log(
+      `[apply-job] Application ${applicationId} is already submitted. Skipping.`
+    );
     return {
       success: true,
       dryRun: application.dry_run ?? false,
-      filledFields: (application.filled_fields as Record<string, string>) || {},
+      filledFields:
+        (application.filled_fields as Record<string, string>) || {},
       screenshotPaths: application.screenshot_paths || [],
       submittedAt: application.submitted_at || undefined,
     };
   }
 
-  // 1c. Check company hourly submission limit (max 10 across all users)
+  // 2. Check company hourly submission limit (max 10 across all users)
   if (job.company_id) {
     const { allowed, currentCount } = await checkCompanySubmissionLimit(
       supabase,
@@ -65,13 +118,20 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     );
 
     if (!allowed) {
-      console.log(`[apply-job] Company ${job.company_id} reached limit (${currentCount}/10). Run will wait.`);
-      await logApplyEvent(userId, "apply_rate_limit_wait", {
-        application_id: applicationId,
-        job_id: jobId,
-        company_id: job.company_id,
-        current_count: currentCount,
-      });
+      console.log(
+        `[apply-job] Company ${job.company_id} reached limit (${currentCount}/10). Run will wait.`
+      );
+      await logApplyEvent(
+        userId,
+        "apply_rate_limit_wait",
+        {
+          application_id: applicationId,
+          job_id: jobId,
+          company_id: job.company_id,
+          current_count: currentCount,
+        },
+        supabase
+      );
 
       return await recordApplicationResult(supabase, applicationId, userId, jobId, {
         success: false,
@@ -84,10 +144,10 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     }
   }
 
-  // Record run start time for OTP polling
   const runStartedAt = new Date();
+  const isDryRun = checkIsDryRun();
 
-  // 2. Load user profile
+  // 3. Load user profile and validate inbox alias
   const { data: profile, error: profError } = await supabase
     .from("profiles")
     .select("*")
@@ -95,14 +155,15 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     .single();
 
   if (profError || !profile) {
-    throw new Error(`Profile for user ${userId} not found: ${profError?.message ?? "empty"}`);
+    throw new Error(
+      `Profile for user ${userId} not found: ${profError?.message ?? "empty"}`
+    );
   }
 
-  // If profile has no inbox_alias, end run as needs_user
   if (!profile.inbox_alias || !profile.inbox_alias.trim()) {
     return await recordApplicationResult(supabase, applicationId, userId, jobId, {
       success: false,
-      dryRun: true,
+      dryRun: isDryRun,
       filledFields: {},
       screenshotPaths: [],
       needsUser: true,
@@ -110,100 +171,87 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
     });
   }
 
-  // Update status to running and increment attempts
-  await supabase
+  // 4. Transition to running
+  const { error: runningErr } = await supabase
     .from("applications")
-    .update({ run_status: "running", attempts: (application.attempts || 0) + 1, error: null })
+    .update({
+      run_status: "running",
+      attempts: (application.attempts || 0) + 1,
+      error: null,
+    })
     .eq("id", applicationId);
 
-  await logApplyEvent(userId, "apply_started", { application_id: applicationId, job_id: jobId });
+  if (runningErr) {
+    throw new Error(
+      `Failed to set application ${applicationId} to running: ${runningErr.message}`
+    );
+  }
 
-  // 3. Load user answers bank and parsed resume facts
-  const { data: answersData } = await supabase
-    .from("answers")
-    .select("question_key, question_text, answer, embedding")
-    .eq("user_id", userId);
+  await logApplyEvent(
+    userId,
+    "apply_started",
+    { application_id: applicationId, job_id: jobId },
+    supabase
+  );
 
-  const answers = answersData || [];
-  const { data: resumeData } = await supabase
-    .from("resumes")
-    .select("parsed")
-    .eq("user_id", userId)
-    .eq("is_default", true)
-    .maybeSingle();
+  let tempPdfPath: string | null = null;
 
-  const parsedResume = (resumeData?.parsed || {}) as Record<string, unknown>;
-  const tempPdfPath = await downloadTailoredPdf(supabase, userId, jobId, application.tailored_resume_id);
+  // Everything after setting run_status = "running" is guaranteed to finalize the row
+  try {
+    const [{ data: answersData }, { data: resumeData }] = await Promise.all([
+      supabase
+        .from("answers")
+        .select("question_key, question_text, answer, embedding")
+        .eq("user_id", userId),
+      supabase
+        .from("resumes")
+        .select("parsed")
+        .eq("user_id", userId)
+        .eq("is_default", true)
+        .maybeSingle(),
+    ]);
 
-  // Execute with retry: once, for timeouts only
-  let attemptsRemaining = 2;
-  let lastError: unknown = null;
-  let result: ApplyResult | null = null;
+    const answers = answersData || [];
+    const parsedResume = (resumeData?.parsed || {}) as Record<string, unknown>;
+    const profileContext = buildProfileContext(profile, parsedResume);
+    const inboxDomain = process.env.QLAM_INBOX_DOMAIN || "mail.qlam.app";
+    const inboxEmail = `${profile.inbox_alias.trim()}@${inboxDomain}`;
 
-  while (attemptsRemaining > 0) {
-    attemptsRemaining--;
-    let browser: Browser | null = null;
-    let overallTimeoutTimer: NodeJS.Timeout | null = null;
-
-    try {
-      browser = await chromium.launch({ headless: true });
-      const context = await browser.newContext();
-
-      // Per-action ~30s timeout
-      context.setDefaultTimeout(30_000);
-      context.setDefaultNavigationTimeout(30_000);
-
-      // Separate overall 5-minute timeout that closes the browser
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        overallTimeoutTimer = setTimeout(async () => {
-          try {
-            await browser?.close();
-          } catch {}
-          reject(new Error("Overall 5-minute limit exceeded for apply job."));
-        }, 300_000);
-      });
-
-      const page = await context.newPage();
-
-      // Screenshot helper that writes to Supabase Storage
-      const captureScreenshot = async (stepName: "filled" | "submitted"): Promise<string> => {
-        const screenshotBuf = await page.screenshot({ fullPage: true });
-        const storagePath = `${userId}/${applicationId}/${stepName}.png`;
-        await supabase.storage
-          .from("screenshots")
-          .upload(storagePath, screenshotBuf, {
-            contentType: "image/png",
-            upsert: true,
-          });
-        return storagePath;
+    let result: ApplyResult;
+    const atsDetection = detectAtsSystem(job.apply_url);
+    if (!atsDetection.isSupported || !atsDetection.ats) {
+      result = {
+        success: false,
+        dryRun: isDryRun,
+        filledFields: buildCopyableProfileFields(profileContext, inboxEmail),
+        screenshotPaths: [],
+        needsUser: true,
+        needsUserReason:
+          atsDetection.reason ||
+          `Unsupported ATS URL or unknown job board domain "${atsDetection.hostname}".`,
       };
+    } else {
+      tempPdfPath = await downloadPdf(
+        supabase,
+        userId,
+        jobId,
+        application.tailored_resume_id
+      );
 
-      // Detect ATS system from apply URL
-      const atsDetection = detectAtsSystem(job.apply_url);
-      if (!atsDetection.isSupported || !atsDetection.ats) {
-        return {
-          success: false,
-          dryRun: true,
-          filledFields: {},
-          screenshotPaths: [],
-          needsUser: true,
-          needsUserReason:
-            atsDetection.reason ||
-            `Unsupported ATS URL or unknown job board domain "${atsDetection.hostname}".`,
-        };
-      }
+      const prefs = (
+        profile.preferences && typeof profile.preferences === "object"
+          ? profile.preferences
+          : {}
+      ) as Record<string, unknown>;
 
-      const profileContext = buildProfileContext(profile, parsedResume);
-      const prefs = (profile.preferences && typeof profile.preferences === "object"
-        ? profile.preferences
-        : {}) as Record<string, unknown>;
-      const reviewBeforeSubmit = Boolean(prefs.review_before_submit);
-      const reviewApproved = Boolean(application.review_approved);
-
-      const handlerOptions = {
-        page,
-        url: job.apply_url,
-        profile: { ...profileContext, inbox_alias: profileContext.inbox_alias ?? "" },
+      result = await runAtsBrowserSession({
+        supabase,
+        launchBrowser,
+        ats: atsDetection.ats,
+        applicationId,
+        userId,
+        applyUrl: job.apply_url,
+        profileContext,
         answers,
         job: {
           title: job.title,
@@ -212,84 +260,27 @@ export async function runApplyJob(jobData: ApplyJobData): Promise<ApplyResult> {
           descriptionText: job.description_text,
         },
         resumePdfPath: tempPdfPath || "",
-        captureScreenshot,
-        userId,
         runStartedAt,
-        reviewBeforeSubmit,
-        reviewApproved,
-        supabaseClient: supabase,
-      };
+        reviewBeforeSubmit: Boolean(prefs.review_before_submit),
+        reviewApproved: Boolean(application.review_approved),
+      });
+    }
 
-      let runPromise: Promise<ApplyResult>;
-      if (atsDetection.ats === "greenhouse") {
-        runPromise = applyGreenhouse(handlerOptions);
-      } else if (atsDetection.ats === "lever") {
-        runPromise = applyLever(handlerOptions);
-      } else {
-        runPromise = applyAshby(handlerOptions);
-      }
-
-      result = await Promise.race([runPromise, timeoutPromise]);
-      break; // Success or graceful stop (e.g. needs_user)
-    } catch (err) {
-      lastError = err;
-      const errMsg = err instanceof Error ? err.message : String(err);
-      const isTimeout =
-        errMsg.toLowerCase().includes("timeout") ||
-        errMsg.toLowerCase().includes("timed out");
-
-      if (isTimeout && attemptsRemaining > 0) {
-        console.warn(`[apply-job] Action timeout encountered. Retrying once...`);
-        await logApplyEvent(userId, "apply_timeout_retry", {
-          application_id: applicationId,
-          error: errMsg,
-        });
-        continue;
-      }
-      break; // Non-timeout error or already retried
-    } finally {
-      if (overallTimeoutTimer) {
-        clearTimeout(overallTimeoutTimer);
-      }
-      if (browser) {
-        try {
-          await browser.close();
-        } catch {}
-      }
+    return await recordApplicationResult(
+      supabase,
+      applicationId,
+      userId,
+      jobId,
+      result
+    );
+  } catch (err) {
+    await markApplicationFailed(supabase, applicationId, userId, err);
+    throw err;
+  } finally {
+    if (tempPdfPath && fs.existsSync(tempPdfPath)) {
+      try {
+        fs.unlinkSync(tempPdfPath);
+      } catch {}
     }
   }
-
-  // Clean up temp PDF
-  if (tempPdfPath && fs.existsSync(tempPdfPath)) {
-    try {
-      fs.unlinkSync(tempPdfPath);
-    } catch {}
-  }
-
-  // Handle errors
-  if (!result) {
-    const errorMsg = lastError instanceof Error ? lastError.message : String(lastError);
-    await supabase
-      .from("applications")
-      .update({
-        run_status: "failed",
-        error: errorMsg,
-      })
-      .eq("id", applicationId);
-
-    await logApplyEvent(userId, "apply_failed", {
-      application_id: applicationId,
-      error: errorMsg,
-    });
-
-    throw lastError || new Error("Apply job failed without result");
-  }
-
-  return await recordApplicationResult(
-    supabase,
-    applicationId,
-    userId,
-    jobId,
-    result
-  );
 }

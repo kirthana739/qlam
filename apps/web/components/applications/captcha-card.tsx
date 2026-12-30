@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { getManualActionDescription } from "@/lib/applications/needs-user-reasons";
 import type { ApplicationNeedingUser } from "./needs-user-banner";
 
 interface CaptchaCardProps {
@@ -29,6 +30,7 @@ export function CaptchaCard({ app, onApplicationUpdated }: CaptchaCardProps) {
   const jobTitle = app.job?.title || "Position";
   const applyUrl = app.job?.apply_url || "";
   const filledFields = app.filled_fields || {};
+  const description = getManualActionDescription(app.needs_user_reason);
 
   useEffect(() => {
     let isMounted = true;
@@ -89,7 +91,7 @@ export function CaptchaCard({ app, onApplicationUpdated }: CaptchaCardProps) {
           </CardTitle>
         </div>
         <CardDescription className="text-xs text-muted-foreground mt-1">
-          A CAPTCHA or bot check was detected on the employer&apos;s page. Per Qlam safety policies, we never solve or bypass bot checks. You can quickly finish applying manually:
+          {description}
         </CardDescription>
       </CardHeader>
 
