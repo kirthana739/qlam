@@ -136,6 +136,18 @@ The demo runs on Render with these settings:
 - `NEXT_PUBLIC_` values are baked in at build time, so redeploy after changing them.
 - Add `https://<your-domain>/auth/callback` to the Redirect URLs in Supabase Authentication settings.
 
+## Deploying the worker (Render)
+
+Because the worker runs Playwright Chromium (`tailor-job` PDFs and `apply` browser runs) and Render's native Node runtime lacks Chromium's OS dependencies, deploy `qlam-worker` as a Render **Background Worker** using Docker:
+
+- Service type: **Background Worker** (`qlam-worker`)
+- Runtime / Environment: **Docker**
+- Docker Build Context: `.` (monorepo root)
+- Dockerfile Path: `./Dockerfile.worker`
+- Expected cost: Render Background Workers do not support the Free (\$0) tier. **Starter (\$7/mo, 512 MB RAM)** is the minimum tier, though tight if multiple Chromium sessions run concurrently (`localConcurrency: 2`); **Standard (\$25/mo, 2 GB RAM)** is recommended for comfortable Chromium headroom.
+- Environment variables (see `apps/worker/.env.example`): `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GEMINI_FAST_MODEL`, `GEMINI_EMBED_MODEL`, `QLAM_INBOX_DOMAIN`
+- Practice mode safeguard: keep `DRY_RUN=true` and `ALLOW_LIVE_SUBMIT=false` on both the web service and worker so forms are filled and screenshotted without ever submitting live applications.
+
 ## Roadmap
 
 1. Finish the apply agent (Step 7d), then the Qlam inbox, tracker, Auto Apply and payments.
